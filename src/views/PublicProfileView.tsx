@@ -21,6 +21,7 @@ import IntroVideoInterstitial from '../components/IntroVideoInterstitial';
 import UniversalVideoPlayer from '../components/UniversalVideoPlayer';
 import { useCurrency } from '../context/CurrencyContext';
 import { formatCurrencyAmount } from '../utils/currency';
+import HolographicGalleryShowcase from '../components/HolographicGalleryShowcase';
 
 export default function PublicProfileView({ onNavigate, username, autoDownloadVCard }: { onNavigate?: (view: ViewState) => void, username?: string | null, autoDownloadVCard?: boolean }) {
   const { formatNgn, getCheckout } = useCurrency();
@@ -952,39 +953,16 @@ export default function PublicProfileView({ onNavigate, username, autoDownloadVC
             {(() => {
               const galleryImages = links.filter(l => l.size === 'GalleryImage');
               if (galleryImages.length === 0) return null;
-              
-              const duplicatedGallery = [
-                ...galleryImages, ...galleryImages, ...galleryImages, ...galleryImages, ...galleryImages,
-                ...galleryImages, ...galleryImages, ...galleryImages, ...galleryImages, ...galleryImages
-              ];
 
               return (
-                <div className="w-full mb-8 flex flex-col gap-3 overflow-hidden relative group">
-                  <span className="font-mono text-[11px] font-bold uppercase tracking-widest opacity-60 mb-1 px-1">Gallery</span>
-                  <style>{`
-                    @keyframes marquee-gallery {
-                      0% { transform: translateX(0); }
-                      100% { transform: translateX(-10%); }
-                    }
-                    .animate-marquee-gallery {
-                      display: flex;
-                      width: max-content;
-                      animation: marquee-gallery 20s linear infinite;
-                    }
-                    .group:hover .animate-marquee-gallery {
-                      animation-play-state: paused;
-                    }
-                  `}</style>
-                  <div className="w-full overflow-hidden">
-                    <div className="animate-marquee-gallery gap-3 py-1 px-1">
-                      {duplicatedGallery.map((img, idx) => (
-                        <div key={idx} className="aspect-square w-[100px] sm:w-[120px] md:w-[140px] shrink-0 rounded-2xl overflow-hidden border border-black/10 dark:border-white/10 shadow-lg relative bg-gray-50 dark:bg-black/20">
-                          <img src={img.url} alt="Gallery item" className="w-full h-full object-cover" />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                </div>
+                <HolographicGalleryShowcase
+                  images={galleryImages}
+                  accentColor={enterpriseColor || '#16a34a'}
+                  isLightSurface={customText === '#000000'}
+                  onImageInspect={(img) =>
+                    recordClick(img.label || 'Portfolio Showcase Image', img.url, 'gallery', img.id ? String(img.id) : undefined)
+                  }
+                />
               );
             })()}
 
