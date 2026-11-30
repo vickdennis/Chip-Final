@@ -89,7 +89,36 @@ export async function openFlutterwavePayment(options: FlutterwaveCheckoutOptions
             modalHandle.close();
           }
         } catch {}
-        options.onSuccess(data || { tx_ref, status: 'unknown', currency: activeCurrency, amount: options.amount });
+
+        const resolvedData = data || { tx_ref, status: 'unknown', currency: activeCurrency, amount: options.amount };
+
+        // Always notify backend to independently verify with Flutterwave & email owner (deduplicated by tx_ref)
+        try {
+          const verifiedTxId = resolvedData?.transaction_id || resolvedData?.id || '';
+          const verifiedTxRef = resolvedData?.tx_ref || tx_ref;
+          const statusLower = String(resolvedData?.status || '').toLowerCase();
+          if (verifiedTxId || (verifiedTxRef && statusLower !== 'cancelled' && statusLower !== 'failed')) {
+            fetch('/api/purchases/notify-verified', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              keepalive: true,
+              body: JSON.stringify({
+                transaction_id: verifiedTxId ? String(verifiedTxId) : undefined,
+                tx_ref: String(verifiedTxRef),
+                item_name: options.title || 'CHIPNG Purchase',
+                description: options.description || '',
+                amount: options.amount,
+                currency: activeCurrency,
+                customer_name: options.customer.name || '',
+                customer_email: options.customer.email || '',
+                customer_phone: options.customer.phone_number || '',
+                meta: options.meta || {},
+              }),
+            }).catch(() => {});
+          }
+        } catch {}
+
+        options.onSuccess(resolvedData);
       },
       onclose: () => {
         if (options.onClose) options.onClose();

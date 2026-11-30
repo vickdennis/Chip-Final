@@ -12,6 +12,10 @@ import {
   CHIPNG_SUPPORT_EMAIL,
 } from '../data/buyCardCatalog.js';
 import { wrapChipngSupportEmail } from '../utils/resendEmailTemplates.js';
+import {
+  sendOwnerPurchaseNotification,
+  sendCustomerOrderReceiptEmail,
+} from './purchaseNotificationService.js';
 
 export type OrderPaymentStatus =
   | 'pending'
@@ -733,58 +737,37 @@ async function syncVerifiedOrderToLegacyTablesAndNotify(
     console.warn('[FlutterwaveService] Supabase legacy sync note:', sbErr);
   }
 
-  // 3. Optional email receipt via Resend or SMTP (non-blocking)
-  try {
-    const subject = `CHIPNG Order Confirmed — ${order.order_number} (₦${order.total_amount_ngn.toLocaleString('en-NG')})`;
-    const textBody = [
-      `Thank you for ordering with CHIPNG, ${order.customer_name}!`,
-      '',
-      `Order Number: ${order.order_number}`,
-      `Product: ${order.product_name} × ${order.quantity}`,
-      `Amount Paid: ₦${order.total_amount_ngn.toLocaleString('en-NG')} (NGN)`,
-      `Flutterwave Reference: ${verifiedTxRef}`,
-      `Delivery State: ${order.delivery_state}`,
-      `Delivery Address: ${order.delivery_address}`,
-      '',
-      'Next Steps:',
-      '1. Our Lagos design team will prepare your custom card layout and send a digital proof via WhatsApp/Email.',
-      '2. Production starts immediately once you approve your design proof.',
-      `3. Need priority help? WhatsApp ${CHIPNG_DISPLAY_PHONE} or email ${CHIPNG_SUPPORT_EMAIL}.`,
-    ].join('\n');
-
-    const htmlBody = wrapChipngSupportEmail(textBody, subject);
-    const resendKey = (process.env.RESEND_API_KEY || '').trim();
-    if (resendKey) {
-      const resend = new Resend(resendKey);
-      const fromAddr = process.env.RESEND_FROM_EMAIL || 'CHIPNG Orders <orders@chipng.com>';
-      await resend.emails.send({
-        from: fromAddr,
-        to: [order.customer_email],
-        bcc: ['vickthor.dennis@gmail.com'],
-        subject,
-        text: textBody,
-        html: htmlBody,
-      });
-    } else if (process.env.SMTP_USER && process.env.SMTP_PASS) {
-      const port = parseInt(process.env.SMTP_PORT || '465', 10);
-      const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST || 'smtp.gmail.com',
-        port,
-        secure: port === 465,
-        auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS },
-      });
-      await transporter.sendMail({
-        from: `"CHIPNG Orders" <${process.env.SMTP_USER}>`,
-        to: order.customer_email,
-        bcc: 'vickthor.dennis@gmail.com',
-        subject,
-        text: textBody,
-        html: htmlBody,
-      });
-    }
-  } catch (mailErr) {
-    console.warn('[FlutterwaveService] Order receipt email skipped:', mailErr);
-  }
+  // 3. Dedicated Owner Purchase Alert + Independent Customer Receipt (idempotent, non-blocking)
+  await Promise.allSettled([
+    sendOwnerPurchaseNotification(
+      {
+        txRef: verifiedTxRef,
+        transactionId: order.flw_transaction_id || null,
+        orderNumber: order.order_number,
+        purchaseType: 'NFC Smart Card Order',
+        productName: order.product_name,
+        quantity: order.quantity,
+        amount: order.total_amount_ngn,
+        currency: 'NGN',
+        amountNgn: order.total_amount_ngn,
+        customerName: order.customer_name,
+        customerEmail: order.customer_email,
+        customerPhone: order.customer_phone,
+        deliveryState: order.delivery_state,
+        deliveryAddress: order.delivery_address,
+        preferredCardName: order.preferred_card_name || undefined,
+        cardRoleTitle: order.design_preferences || undefined,
+        companyName: order.business_name || undefined,
+        logoUrl: order.logo_url || undefined,
+        notes: [order.brand_colors ? `Brand colors: ${order.brand_colors}` : '', order.special_instructions || '']
+          .filter(Boolean)
+          .join(' | ') || undefined,
+        source: '/buy-card (Verified Order)',
+      },
+      deps
+    ),
+    sendCustomerOrderReceiptEmail(order, verifiedTxRef, deps),
+  ]);
 }
 
 export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveServiceDeps) {
@@ -1369,7 +1352,83 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
 
       const order = await findOrder({ order_number: orderNumber, tx_ref: txRef }, deps);
       if (!order) {
-        return res.status(200).json({ received: true, ignored: 'Order not found for webhook reference.' });
+        // Handle non-nfc_orders purchases (Pro upgrades, digital products, themes, enterprise plans, inline modals)
+        const secretKeyFallback = getFlwSecretKey();
+        if (!secretKeyFallback) {
+          return res.status(200).json({ received: true, ignored: 'Order not found and FLW_SECRET_KEY unavailable.' });
+        }
+
+        const verifyFallback = await verifyTransactionWithFlutterwaveApi({
+          transactionId: txId || null,
+          txRef: txRef || null,
+          secretKey: secretKeyFallback,
+        });
+
+        if (!verifyFallback.ok || !verifyFallback.data) {
+          return res.status(200).json({ received: true, status: 'verification_deferred' });
+        }
+
+        const flwTx = verifyFallback.data;
+        const flwSt = String(flwTx.status || '').toLowerCase();
+        if (flwSt === 'successful' || flwSt === 'completed') {
+          const finalRef = String(flwTx.tx_ref || txRef || txId);
+          const flwCur = String(flwTx.currency || 'NGN').toUpperCase();
+          const flwAmt = Number(flwTx.amount || 0);
+          const flwMeta = (flwTx.meta && typeof flwTx.meta === 'object') ? flwTx.meta : {};
+          const custEmail = String(flwTx.customer?.email || '').trim();
+          const custName = String(flwMeta.name || flwTx.customer?.name || 'Customer').trim();
+          const custPhone = String(flwMeta.phone || flwTx.customer?.phone_number || '').trim();
+          const itemTitle = String(
+            flwMeta.item_name || flwMeta.card_tier || flwMeta.product_name || flwTx.narration || 'CHIPNG Purchase'
+          ).trim();
+          const inferredType = finalRef.startsWith('PROD-')
+            ? 'Digital Product'
+            : finalRef.startsWith('ENT_') || finalRef.startsWith('SEAT_')
+              ? 'Enterprise Plan'
+              : finalRef.startsWith('PRO_') || itemTitle.toLowerCase().includes('pro')
+                ? 'CHIP NG Pro Subscription'
+                : 'Inline Checkout Purchase';
+
+          try {
+            const sb = deps.getAdminSupabase ? deps.getAdminSupabase() : deps.getSupabase();
+            const { data: existingP } = await sb.from('purchases').select('id').eq('reference', finalRef).maybeSingle();
+            if (!existingP) {
+              await sb.from('purchases').insert([
+                {
+                  buyer_email: custEmail || custName,
+                  amount: flwCur === 'NGN' ? Math.round(flwAmt) : Math.round(Number(flwMeta.base_ngn_total || flwMeta.base_ngn_price || flwAmt)),
+                  platform_fee: 0,
+                  net_earnings: flwCur === 'NGN' ? Math.round(flwAmt) : Math.round(Number(flwMeta.base_ngn_total || flwMeta.base_ngn_price || flwAmt)),
+                  reference: finalRef,
+                  status: 'completed',
+                  purchase_type: inferredType.toLowerCase().replace(/\s+/g, '_'),
+                },
+              ]);
+            }
+          } catch {}
+
+          await sendOwnerPurchaseNotification(
+            {
+              txRef: finalRef,
+              transactionId: flwTx.id ? String(flwTx.id) : txId || null,
+              purchaseType: inferredType,
+              productName: itemTitle,
+              amount: flwAmt,
+              currency: flwCur,
+              amountNgn: Number(flwMeta.base_ngn_total || flwMeta.base_ngn_price || 0) || undefined,
+              customerName: custName,
+              customerEmail: custEmail,
+              customerPhone: custPhone,
+              deliveryState: String(flwMeta.delivery_country || flwMeta.delivery_state || '').trim() || undefined,
+              deliveryAddress: String(flwMeta.delivery_address || '').trim() || undefined,
+              source: 'Flutterwave Webhook (Verified)',
+            },
+            deps
+          );
+          return res.status(200).json({ received: true, status: 'successful', reference: finalRef });
+        }
+
+        return res.status(200).json({ received: true, status: flwSt || 'ignored' });
       }
 
       // Already verified — idempotent no-op
@@ -1525,6 +1584,30 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         }
       } catch {}
 
+      await sendOwnerPurchaseNotification(
+        {
+          txRef: txRefFinal,
+          transactionId: flwData.id ? String(flwData.id) : null,
+          purchaseType: String(orderPayload.purchase_type || flwData.meta?.purchase_type || 'NFC Smart Card / Store Purchase'),
+          productName: cardType,
+          quantity: Number(orderPayload.quantity || flwData.meta?.quantity || 1) || 1,
+          amount: paidAmount,
+          currency: paidCurrency,
+          amountNgn: amountInNaira,
+          customerName: name,
+          customerEmail: email,
+          customerPhone: phone,
+          deliveryState: String(orderPayload.delivery_state || orderPayload.country || flwData.meta?.delivery_country || '').trim() || undefined,
+          deliveryAddress: String(orderPayload.delivery_address || flwData.meta?.delivery_address || '').trim() || undefined,
+          preferredCardName: String(orderPayload.preferred_card_name || flwData.meta?.preferred_card_name || '').trim() || undefined,
+          notes: String(orderPayload.notes || orderPayload.design_notes || '').trim() || undefined,
+          source: 'Inline Checkout Verify',
+        },
+        deps
+      ).catch((alertErr) => {
+        console.warn('[FlutterwaveService] Inline owner alert note:', alertErr);
+      });
+
       return res.json({
         success: true,
         verified: true,
@@ -1540,6 +1623,140 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
 
   app.post('/api/flutterwave/verify/:id', handleLegacyInlineVerify);
   app.post('/api/flutterwave/verify-ref/:tx_ref', handleLegacyInlineVerify);
+
+  // 8b. Universal Server-Verified Purchase Owner Alert Endpoint (called automatically on all inline Flutterwave completions)
+  app.post('/api/purchases/notify-verified', async (req: Request, res: Response) => {
+    try {
+      const body = req.body || {};
+      const txId = body.transaction_id ? String(body.transaction_id).trim() : '';
+      const txRef = body.tx_ref ? String(body.tx_ref).trim() : '';
+
+      if (!txId && !txRef) {
+        return res.status(400).json({ success: false, error: 'Missing transaction_id or tx_ref.' });
+      }
+
+      const secretKey = getFlwSecretKey();
+      if (!secretKey) {
+        return res.status(503).json({
+          success: false,
+          error: 'Flutterwave server verification key (FLW_SECRET_KEY) is not configured.',
+        });
+      }
+
+      const verifyRes = await verifyTransactionWithFlutterwaveApi({
+        transactionId: txId && /^\d+$/.test(txId) ? txId : null,
+        txRef: txRef || null,
+        secretKey,
+      });
+
+      if (!verifyRes.ok || !verifyRes.data) {
+        return res.status(400).json({
+          success: false,
+          verified: false,
+          error: verifyRes.error || 'Could not verify purchase with Flutterwave.',
+        });
+      }
+
+      const flwData = verifyRes.data;
+      const flwStatus = String(flwData.status || '').toLowerCase();
+      if (flwStatus !== 'successful' && flwStatus !== 'completed') {
+        return res.status(400).json({
+          success: false,
+          verified: false,
+          error: `Transaction status "${flwStatus}" is not settled.`,
+        });
+      }
+
+      const finalRef = String(flwData.tx_ref || txRef || txId);
+      const paidCurrency = String(flwData.currency || body.currency || 'NGN').toUpperCase();
+      const paidAmount = Number(flwData.amount || 0);
+      const flwMeta = (flwData.meta && typeof flwData.meta === 'object') ? flwData.meta : {};
+      const reqMeta = (body.meta && typeof body.meta === 'object') ? body.meta : {};
+      const amountNgn =
+        paidCurrency === 'NGN'
+          ? Math.round(paidAmount)
+          : Math.round(Number(reqMeta.base_ngn_total || reqMeta.base_ngn_price || flwMeta.base_ngn_total || flwMeta.base_ngn_price || body.amount_ngn || paidAmount));
+
+      const customerName = String(flwData.customer?.name || body.customer_name || flwMeta.name || 'Customer').trim().slice(0, 140);
+      const customerEmail = String(flwData.customer?.email || body.customer_email || '').trim().slice(0, 180);
+      const customerPhone = String(flwData.customer?.phone_number || body.customer_phone || flwMeta.phone || '').trim().slice(0, 60);
+      const productName = String(
+        body.item_name || flwMeta.card_tier || flwMeta.product_name || body.description || 'CHIPNG Purchase'
+      ).trim().slice(0, 180);
+
+      const lowerTitle = productName.toLowerCase();
+      const purchaseType = String(
+        body.purchase_type ||
+          (finalRef.startsWith('PROD-')
+            ? 'Digital Product'
+            : finalRef.startsWith('ENT_') || lowerTitle.includes('enterprise')
+              ? 'Enterprise Plan'
+              : finalRef.startsWith('SEAT_') || lowerTitle.includes('seat')
+                ? 'Enterprise Additional Seats'
+                : lowerTitle.includes('pro')
+                  ? 'CHIP NG Pro Subscription'
+                  : lowerTitle.includes('theme')
+                    ? 'Profile Theme'
+                    : lowerTitle.includes('verif') || lowerTitle.includes('badge')
+                      ? 'Verified Badge'
+                      : 'CHIPNG Store / Card Purchase')
+      ).slice(0, 80);
+
+      // Idempotent record sync into Supabase `purchases`
+      try {
+        const sb = deps.getAdminSupabase ? deps.getAdminSupabase() : deps.getSupabase();
+        const { data: existingP } = await sb.from('purchases').select('id').eq('reference', finalRef).maybeSingle();
+        if (!existingP) {
+          await sb.from('purchases').insert([
+            {
+              buyer_email: customerEmail || customerName,
+              amount: amountNgn,
+              platform_fee: 0,
+              net_earnings: amountNgn,
+              reference: finalRef,
+              status: 'completed',
+              purchase_type: purchaseType.toLowerCase().replace(/[^a-z0-9]+/g, '_'),
+            },
+          ]);
+        }
+      } catch {}
+
+      const alertRes = await sendOwnerPurchaseNotification(
+        {
+          txRef: finalRef,
+          transactionId: flwData.id ? String(flwData.id) : txId || null,
+          purchaseType,
+          productName,
+          quantity: Number(reqMeta.quantity || flwMeta.quantity || 1) || 1,
+          amount: paidAmount,
+          currency: paidCurrency,
+          amountNgn,
+          customerName,
+          customerEmail,
+          customerPhone,
+          deliveryState: String(reqMeta.delivery_country || reqMeta.delivery_state || flwMeta.delivery_country || '').trim() || undefined,
+          deliveryAddress: String(reqMeta.delivery_address || flwMeta.delivery_address || '').trim() || undefined,
+          preferredCardName: String(reqMeta.preferred_card_name || flwMeta.preferred_card_name || '').trim() || undefined,
+          notes: String(body.description || '').trim() || undefined,
+          source: 'Inline Flutterwave Checkout (Verified)',
+        },
+        deps
+      );
+
+      return res.json({
+        success: true,
+        verified: true,
+        reference: finalRef,
+        alertSent: alertRes.sent,
+        deduplicated: Boolean(alertRes.deduplicated),
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to verify purchase notification.',
+      });
+    }
+  });
 
   // 9. Consent-gated incomplete checkout save & opt-out (Phase 6 abandoned checkout recovery)
   app.post('/api/funnel/save-incomplete', async (req: Request, res: Response) => {
