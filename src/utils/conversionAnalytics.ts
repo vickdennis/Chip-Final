@@ -200,7 +200,7 @@ export function trackBeginCheckout(product: FunnelProductPayload, userMatch?: { 
   );
 }
 
-export function trackAddPaymentInfo(product: FunnelProductPayload, paymentGateway = 'flutterwave') {
+export function trackAddPaymentInfo(product: FunnelProductPayload, paymentGateway = 'paystack') {
   const qty = product.quantity || 1;
   const currency = product.currency || 'NGN';
   const value = Math.round(product.price * qty);
@@ -230,7 +230,7 @@ export function trackAddPaymentInfo(product: FunnelProductPayload, paymentGatewa
 }
 
 /**
- * Fires Purchase ONLY after verified server-side Flutterwave confirmation.
+ * Fires Purchase ONLY after verified server-side Paystack confirmation.
  * Deduplicated per transaction reference so refreshes never double-report.
  */
 export function trackVerifiedPurchase(params: {

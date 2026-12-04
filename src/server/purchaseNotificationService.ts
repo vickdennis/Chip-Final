@@ -351,7 +351,7 @@ export async function sendOwnerPurchaseNotification(
       `Category: ${safeCategory}`,
       ...(safeOrderNumber ? [`Order Number: ${safeOrderNumber}`] : []),
       `Payment Reference: ${safeRef}`,
-      ...(safeTxId ? [`Flutterwave Tx ID: ${safeTxId}`] : []),
+      ...(safeTxId ? [`Paystack Transaction ID: ${safeTxId}`] : []),
       `Timestamp (WAT): ${lagosTime}`,
       '',
       'Customer Details:',
@@ -449,7 +449,7 @@ export async function sendCustomerOrderReceiptEmail(
     `Order Number: ${safeOrderNo}`,
     `Product: ${safeProd} × ${order.quantity}`,
     `Amount Paid: ${formatMoney(order.total_amount_ngn, 'NGN')} (NGN)`,
-    `Flutterwave Reference: ${safeRef}`,
+    `Paystack Reference: ${safeRef}`,
     `Delivery State: ${safeState}`,
     `Delivery Address: ${safeAddr}`,
     '',
@@ -471,6 +471,6 @@ export async function sendCustomerOrderReceiptEmail(
   });
 
   if (!delivery.ok) {
-    console.warn('[FlutterwaveService] Customer order receipt email skipped:', delivery.error);
+    console.warn('[PaystackService] Customer order receipt email skipped:', delivery.error);
   }
 }

@@ -11,7 +11,7 @@ import { Resend } from 'resend';
 import { GoogleGenAI } from '@google/genai';
 import { formatResendHtmlEmail, wrapChipngSupportEmail } from '../src/utils/resendEmailTemplates.js';
 import { parseCsvText, mapCsvRowsToProfiles, convertGoogleUrlToCsvExport, ParsedFormUser } from '../src/utils/googleFormParser.js';
-import { registerFlutterwaveOrderRoutes } from '../src/server/flutterwaveOrderService.js';
+import { registerPaystackOrderRoutes } from '../src/server/paystackOrderService.js';
 import {
   getSuperAdminAnalytics,
   getRealAppDownloadsAnalytics,
@@ -194,14 +194,19 @@ async function requireAdminMiddleware(req: Request, res: Response, next: any) {
 }
 
 const app = express();
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({
+  limit: '50mb',
+  verify: (req: any, _res, buf) => {
+    req.rawBody = buf;
+  },
+}));
 app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
 // CORS headers
 app.use((req, res, next) => {
   res.header('Access-Control-Allow-Origin', '*');
   res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-paystack-signature');
   if (req.method === 'OPTIONS') {
     return res.sendStatus(200);
   }
@@ -1742,7 +1747,7 @@ const DEFAULT_PORTFOLIO_PROFILE = {
   about_image_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=800&auto=format&fit=crop',
   skills_frontend: 'TypeScript / React / Next.js / Tailwind CSS / Vue / React Native / Redux Toolkit / Framer Motion / Puppeteer',
   skills_styles: 'Tailwind CSS / SCSS / PostCSS / CSS Modules / Headless UI / Radix UI / Motion',
-  skills_backend: 'Node.js / Express / TypeScript / PostgreSQL / SQLite / Supabase / Redis / Kafka / REST & GraphQL / Flutterwave API',
+  skills_backend: 'Node.js / Express / TypeScript / PostgreSQL / SQLite / Supabase / Redis / Kafka / REST & GraphQL / Paystack API',
   skills_devops: 'Docker / Linux / Vercel / Google Cloud Run / CI/CD / Git / Nginx / Cloudflare',
   social_github: 'https://github.com/vickdennis',
   social_linkedin: 'https://linkedin.com/company/chipng',
@@ -1764,8 +1769,8 @@ const DEFAULT_PORTFOLIO_PROJECTS = [
     slug: 'chipng',
     category: 'Hardware & Dynamic Identity',
     tagline: 'Premier Contactless Smart NFC Cards & Dynamic Link-in-Bio Platform',
-    description: 'The premier contactless NFC smart business card and dynamic link-in-bio platform in Nigeria. Features sub-10ms NTAG216 response, zero app needed, frictionless Flutterwave checkout, dynamic vCard contact exchange, analytics telemetry, and automated nationwide logistics.',
-    technologies: 'Next.js, TypeScript, NFC NTAG216, Tailwind CSS, Flutterwave, Supabase, SQLite, Node.js',
+    description: 'The premier contactless NFC smart business card and dynamic link-in-bio platform in Nigeria. Features sub-10ms NTAG216 response, zero app needed, frictionless Paystack checkout, dynamic vCard contact exchange, analytics telemetry, and automated nationwide logistics.',
+    technologies: 'Next.js, TypeScript, NFC NTAG216, Tailwind CSS, Paystack, Supabase, SQLite, Node.js',
     live_url: 'https://chipng.com',
     github_url: 'https://github.com/vickdennis',
     image_url: '/chipng_3d_logo.jpg',
@@ -4089,8 +4094,8 @@ app.post('/api/tiktok/event', async (req: Request, res: Response) => {
   }
 });
 
-// Register CHIPNG Buy-Card Flutterwave Standard Checkout, Webhook, Verification & Sales Routes
-registerFlutterwaveOrderRoutes(app, {
+// Register CHIPNG Buy-Card Paystack Checkout, Webhook, Verification & Sales Routes
+registerPaystackOrderRoutes(app, {
   getSupabase,
   getAdminSupabase: getSupabaseForRequest,
   db: null,

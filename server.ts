@@ -15,7 +15,7 @@ import { generateDynamicSitemapXml, generateRobotsTxt, generateLlmsTxt, generate
 import { generateVCardString } from './src/utils/vcardGenerator';
 import { formatResendHtmlEmail, wrapChipngSupportEmail } from './src/utils/resendEmailTemplates';
 import { parseCsvText, mapCsvRowsToProfiles, convertGoogleUrlToCsvExport, ParsedFormUser } from './src/utils/googleFormParser';
-import { registerFlutterwaveOrderRoutes } from './src/server/flutterwaveOrderService';
+import { registerPaystackOrderRoutes } from './src/server/paystackOrderService';
 import {
   getSuperAdminAnalytics,
   getRealAppDownloadsAnalytics,
@@ -337,7 +337,7 @@ db.exec(`
     about_image_url TEXT NOT NULL DEFAULT 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=800&auto=format&fit=crop',
     skills_frontend TEXT NOT NULL DEFAULT 'TypeScript / React / Next.js / Tailwind CSS / Vue / React Native / Redux Toolkit / Framer Motion / Puppeteer',
     skills_styles TEXT NOT NULL DEFAULT 'Tailwind CSS / SCSS / PostCSS / CSS Modules / Headless UI / Radix UI / Motion',
-    skills_backend TEXT NOT NULL DEFAULT 'Node.js / Express / TypeScript / PostgreSQL / SQLite / Supabase / Redis / Kafka / REST & GraphQL / Flutterwave API',
+    skills_backend TEXT NOT NULL DEFAULT 'Node.js / Express / TypeScript / PostgreSQL / SQLite / Supabase / Redis / Kafka / REST & GraphQL / Paystack API',
     skills_devops TEXT NOT NULL DEFAULT 'Docker / Linux / Vercel / Google Cloud Run / CI/CD / Git / Nginx / Cloudflare',
     social_github TEXT NOT NULL DEFAULT 'https://github.com/vickdennis',
     social_linkedin TEXT NOT NULL DEFAULT 'https://linkedin.com/company/chipng',
@@ -408,8 +408,8 @@ try {
       'chipng',
       'Hardware & Dynamic Identity',
       'Premier Contactless Smart Cards & Dynamic Link-in-Bio Platform',
-      'The premier contactless NFC smart business card and dynamic link-in-bio platform in Nigeria. Engineered with sub-10ms NTAG216 response, zero app needed, frictionless Flutterwave checkout, dynamic vCard contact exchange, analytics telemetry, and automated nationwide logistics.',
-      'Next.js, TypeScript, NFC NTAG216, Tailwind CSS, Flutterwave, Supabase, SQLite, Node.js',
+      'The premier contactless NFC smart business card and dynamic link-in-bio platform in Nigeria. Engineered with sub-10ms NTAG216 response, zero app needed, frictionless Paystack checkout, dynamic vCard contact exchange, analytics telemetry, and automated nationwide logistics.',
+      'Next.js, TypeScript, NFC NTAG216, Tailwind CSS, Paystack, Supabase, SQLite, Node.js',
       'https://chipng.com',
       'https://github.com/vickdennis/Chip-Final',
       'https://www.chipng.com/chipng_3d_logo.jpg',
@@ -749,14 +749,19 @@ async function startServer() {
   const app = express();
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
   
-  app.use(express.json({ limit: '50mb' }));
+  app.use(express.json({
+    limit: '50mb',
+    verify: (req: any, _res, buf) => {
+      req.rawBody = buf;
+    },
+  }));
   app.use(express.urlencoded({ limit: '50mb', extended: true }));
 
   // CORS and preflight handling
   app.use((req, res, next) => {
     res.header('Access-Control-Allow-Origin', '*');
     res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, PATCH, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, x-paystack-signature');
     if (req.method === 'OPTIONS') {
       return res.status(200).end();
     }
@@ -3476,8 +3481,8 @@ Return ONLY valid JSON matching this structure:
     }
   });
 
-  // Register CHIPNG Buy-Card Flutterwave Standard Checkout, Verification, Webhook, Catalog, Logo Upload & Sales Routes
-  registerFlutterwaveOrderRoutes(app, {
+  // Register CHIPNG Buy-Card Paystack Checkout, Verification, Webhook, Catalog, Logo Upload & Sales Routes
+  registerPaystackOrderRoutes(app, {
     getSupabase,
     getAdminSupabase: getSupabaseForRequest,
     db,
@@ -5276,7 +5281,7 @@ Ref: ${payment_reference}`,
     }
   });
 
-  // /api/sales is served by registerFlutterwaveOrderRoutes above (aggregates nfc_orders, nfc_sales & purchases)
+  // /api/sales is served by registerPaystackOrderRoutes above (aggregates nfc_orders, nfc_sales & purchases)
 
   const handleBroadcastNotification = (req: any, res: any) => {
     const title = req.body.title;

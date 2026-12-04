@@ -21,7 +21,7 @@ import {
 import { ShopProduct } from './MakroShop';
 import { trackTikTokEvent } from '../../utils/tiktokPixel';
 import { toast } from '../Toast';
-import { FLUTTERWAVE_PUBLIC_KEY, openFlutterwavePayment } from '../../utils/flutterwaveClient';
+import { openPaystackPayment } from '../../utils/paystackClient';
 import InternationalPhoneInput from '../InternationalPhoneInput';
 import { useCurrency } from '../../context/CurrencyContext';
 import { WORLD_COUNTRIES } from '../../utils/countryData';
@@ -97,7 +97,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
 
   // Add-ons & Payment options
   const [includePhoneTag, setIncludePhoneTag] = useState(false);
-  const [paymentMethod, setPaymentMethod] = useState<'flutterwave' | 'transfer'>('flutterwave');
+  const [paymentMethod, setPaymentMethod] = useState<'paystack' | 'transfer'>('paystack');
   const [copiedBank, setCopiedBank] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState<any>(null);
@@ -110,10 +110,10 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
     }
   }, [countryCode]);
 
-  // If user switches to non-NGN currency or non-Nigeria destination, prioritize Flutterwave international cards/Apple Pay
+  // If user switches to non-NGN currency or non-Nigeria destination, prioritize Paystack international cards/Apple Pay
   useEffect(() => {
     if ((currency !== 'NGN' || deliveryCountry !== 'NG') && paymentMethod === 'transfer') {
-      setPaymentMethod('flutterwave');
+      setPaymentMethod('paystack');
     }
   }, [currency, deliveryCountry, paymentMethod]);
 
@@ -224,8 +224,8 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
     setPaymentSuccess({ ...reference, reference: refString });
 
     try {
-      // 1. Verify and record on backend via Flutterwave verify endpoint
-      await fetch(`/api/flutterwave/verify-ref/${encodeURIComponent(refString)}`, {
+      // 1. Verify and record on backend via Paystack verify endpoint
+      await fetch(`/api/paystack/verify-ref/${encodeURIComponent(refString)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -275,7 +275,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
     }
   };
 
-  const handleFlutterwaveCheckout = async () => {
+  const handlePaystackCheckout = async () => {
     if (!validateForm()) return;
 
     setIsProcessing(true);
@@ -284,8 +284,8 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
     const txRef = `CHIP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
 
     try {
-      await openFlutterwavePayment({
-        txRef,
+      await openPaystackPayment({
+        reference: txRef,
         amount: checkout.checkoutAmount,
         currency: checkout.checkoutCurrency,
         customer: {
@@ -306,7 +306,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
         },
         onSuccess: (res: any) => {
           setIsProcessing(false);
-          handlePaymentSuccess(res || { tx_ref: txRef });
+          handlePaymentSuccess(res || { reference: txRef });
         },
         onClose: () => {
           setIsProcessing(false);
@@ -315,8 +315,8 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
       });
     } catch (err: any) {
       setIsProcessing(false);
-      console.error('Flutterwave launch error:', err);
-      setErrorMessage(err.message || 'Failed to open Flutterwave gateway. Please try again.');
+      console.error('Paystack launch error:', err);
+      setErrorMessage(err.message || 'Failed to open Paystack gateway. Please try again.');
     }
   };
 
@@ -826,9 +826,9 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
                   <div className={`grid gap-2.5 ${isNigeriaDelivery && currency === 'NGN' ? 'grid-cols-2' : 'grid-cols-1'}`}>
                     <button
                       type="button"
-                      onClick={() => setPaymentMethod('flutterwave')}
+                      onClick={() => setPaymentMethod('paystack')}
                       className={`p-3 rounded-2xl border text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                        paymentMethod === 'flutterwave'
+                        paymentMethod === 'paystack'
                           ? 'border-emerald-500 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300 shadow-xs'
                           : 'border-neutral-200 dark:border-white/10 text-neutral-600 dark:text-neutral-400 hover:border-neutral-400'
                       }`}
@@ -836,8 +836,8 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
                       <CreditCard className="w-4 h-4 text-emerald-500 shrink-0" />
                       <span>
                         {currency === 'NGN'
-                          ? 'Flutterwave (Cards / Bank / USSD / Apple Pay)'
-                          : `Pay in ${checkout.checkoutCurrency} (Visa / Mastercard / Apple Pay / Google Pay)`}
+                          ? 'Paystack (Cards / Bank / USSD / Apple Pay)'
+                          : `Pay in ${checkout.checkoutCurrency} (Visa / Mastercard / Apple Pay)`}
                       </span>
                     </button>
 
@@ -928,22 +928,22 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
                       )}
                     </div>
 
-                    {paymentMethod === 'flutterwave' ? (
+                    {paymentMethod === 'paystack' ? (
                       <button
                         type="button"
-                        onClick={handleFlutterwaveCheckout}
+                        onClick={handlePaystackCheckout}
                         disabled={isProcessing}
                         className="group flex items-center gap-2 px-6 sm:px-8 py-3.5 rounded-full bg-[#16a34a] text-white font-black text-xs sm:text-sm hover:opacity-95 active:scale-95 transition-all shadow-lg cursor-pointer disabled:opacity-50"
                       >
                         {isProcessing ? (
                           <>
                             <Loader2 className="w-4 h-4 animate-spin" />
-                            <span>Launching Flutterwave...</span>
+                            <span>Launching Paystack...</span>
                           </>
                         ) : (
                           <>
                             <Lock className="w-4 h-4" />
-                            <span>Pay {formattedTotalPay} with Flutterwave</span>
+                            <span>Pay {formattedTotalPay} with Paystack</span>
                             <ArrowRight className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
                           </>
                         )}
@@ -967,7 +967,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
                     </span>
                     <span>&bull;</span>
                     <span className="flex items-center gap-1">
-                      <ShieldCheck className="w-3 h-3 text-emerald-500" /> Flutterwave Verified Merchant
+                      <ShieldCheck className="w-3 h-3 text-emerald-500" /> Paystack Verified Merchant
                     </span>
                     <span>&bull;</span>
                     <span className="flex items-center gap-1">

@@ -3,7 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import AdminLayout from '../components/AdminLayout';
 import { ViewState } from '../App';
 import { supabase } from '../supabaseClient';
-import { openFlutterwavePayment } from '../utils/flutterwaveClient';
+import { openPaystackPayment } from '../utils/paystackClient';
 import { QRCodeSVG } from 'qrcode.react';
 import Cropper from 'react-easy-crop';
 import getCroppedImg from '../utils/cropImage';
@@ -1689,8 +1689,8 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                       const totalNgn = Number(selectedNfcCard?.price || 0) + 200 + shippingFeeNgn;
                       const cardCheckout = getCheckout(totalNgn);
                       try {
-                        await openFlutterwavePayment({
-                          txRef,
+                        await openPaystackPayment({
+                          reference: txRef,
                           amount: cardCheckout.checkoutAmount,
                           currency: cardCheckout.checkoutCurrency,
                           customer: {
@@ -1708,10 +1708,10 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                             referrer: (typeof window !== 'undefined' ? localStorage.getItem('chipng_referrer') : null) || undefined,
                           },
                           onSuccess: async (response: any) => {
-                            const ref = response?.tx_ref || response?.transaction_id || txRef;
+                            const ref = response?.reference || response?.trxref || response?.tx_ref || response?.transaction_id || txRef;
                             try {
                               // Verify on server to attribute 10% cash commission if referred
-                              fetch(`/api/flutterwave/verify-ref/${encodeURIComponent(ref)}`, {
+                              fetch(`/api/paystack/verify-ref/${encodeURIComponent(ref)}`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({
@@ -1756,13 +1756,13 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                           },
                         });
                       } catch (err: any) {
-                        toast.error(err?.message || 'Failed to open Flutterwave gateway');
+                        toast.error(err?.message || 'Failed to open Paystack gateway');
                       }
                     }}
                     disabled={!selectedNfcCard || !checkoutName || !checkoutPhone || !checkoutAddress}
                     className="w-full bg-[#16a34a] hover:bg-[#15803d] text-white transition-all font-bold text-sm py-3.5 rounded-full flex items-center justify-center cursor-pointer text-center shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Order & Proceed to Flutterwave
+                    Order &amp; Proceed to Paystack
                   </button>
                 </div>
               </section>
@@ -2762,8 +2762,8 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                               const verifyAmount = 3000 * verificationMonths;
                               const verifyCheckout = getCheckout(verifyAmount);
                               try {
-                                await openFlutterwavePayment({
-                                  txRef,
+                                await openPaystackPayment({
+                                  reference: txRef,
                                   amount: verifyCheckout.checkoutAmount,
                                   currency: verifyCheckout.checkoutCurrency,
                                   customer: {
@@ -2773,7 +2773,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                                   title: 'CHIP NG — Verification Badge',
                                   description: `Verified badge subscription for ${verificationMonths} month(s)`,
                                   onSuccess: async (ref: any) => {
-                                    const refStr = ref?.tx_ref || ref?.transaction_id || txRef;
+                                    const refStr = ref?.reference || ref?.trxref || ref?.tx_ref || ref?.transaction_id || txRef;
                                     setProfile({ ...profile, is_verified: true });
                                     const { data: { user } } = await supabase.auth.getUser();
                                     if (user) {
@@ -2797,7 +2797,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                                   },
                                 });
                               } catch (err: any) {
-                                toast.error(err?.message || 'Failed to open Flutterwave gateway');
+                                toast.error(err?.message || 'Failed to open Paystack gateway');
                               }
                             }}
                             className="px-5 py-2.5 text-xs font-bold rounded-full transition-all bg-[#16a34a] hover:bg-[#15803d] text-white shadow-sm cursor-pointer"

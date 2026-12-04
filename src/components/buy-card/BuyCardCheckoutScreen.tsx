@@ -35,7 +35,7 @@ import {
   trackWhatsAppSupportClicked,
   trackVerifiedPurchase,
 } from '../../utils/conversionAnalytics';
-import { ensureFlutterwaveScript, openFlutterwavePayment } from '../../utils/flutterwaveClient';
+import { ensurePaystackScript, openPaystackPayment } from '../../utils/paystackClient';
 import { supabase } from '../../supabaseClient';
 import { SeoHead } from '../seo/SeoHead';
 
@@ -112,7 +112,7 @@ export function BuyCardCheckoutScreen({
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-    ensureFlutterwaveScript().catch(() => {});
+    ensurePaystackScript().catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -301,7 +301,7 @@ export function BuyCardCheckoutScreen({
     setStep(target);
   };
 
-  const handleProceedToFlutterwave = async () => {
+  const handleProceedToPaystack = async () => {
     setErrorMessage(null);
     setSavedOrderRef(null);
 
@@ -325,7 +325,7 @@ export function BuyCardCheckoutScreen({
           quantity,
           category: product.category,
         },
-        'flutterwave'
+        'paystack'
       );
 
       const orderPayload = {
@@ -354,7 +354,15 @@ export function BuyCardCheckoutScreen({
         referrer: referrer || undefined,
       };
 
-      // 1. Try server-authoritative Flutterwave Standard Hosted Checkout first
+      const isInIframe = (() => {
+        try {
+          return typeof window !== 'undefined' && window.self !== window.top;
+        } catch {
+          return true;
+        }
+      })();
+
+      // 1. Try server-authoritative Paystack order creation & Hosted Checkout (inline inside iframe to bypass X-Frame-Options)
       let serverOrderNumber = '';
       let serverAccessToken = '';
       let serverTxRef = '';
@@ -363,14 +371,17 @@ export function BuyCardCheckoutScreen({
         const resp = await fetch('/api/orders/create-and-pay', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(orderPayload),
+          body: JSON.stringify({
+            ...orderPayload,
+            defer_hosted_init: isInIframe,
+          }),
         });
         const json = await resp.json().catch(() => ({}));
 
         if (json.order_number) {
           serverOrderNumber = String(json.order_number);
           serverAccessToken = String(json.access_token || '');
-          serverTxRef = String(json.tx_ref || '');
+          serverTxRef = String(json.tx_ref || json.reference || '');
           setSavedOrderRef(serverOrderNumber);
           try {
             sessionStorage.setItem(
@@ -384,22 +395,24 @@ export function BuyCardCheckoutScreen({
           } catch {}
         }
 
-        if (resp.ok && json.success && json.payment_link) {
+        if (!isInIframe && resp.ok && json.success && json.payment_link) {
           hasInitiatedRedirectRef.current = true;
           window.location.assign(json.payment_link);
           return;
         }
       } catch {
-        // Proceed seamlessly to Flutterwave v3 Inline Checkout
+        // Proceed seamlessly to Paystack Inline Checkout
       }
 
-      // 2. Seamless Flutterwave v3 Inline Checkout (guaranteed live payment flow on /buy-card & /buycard)
+      // 2. Seamless Paystack Inline Checkout (live fallback on /buy-card & inside iframes)
       const now = new Date();
       const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
       const orderNumber =
         serverOrderNumber || `CHIP-${ymd}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
       const txRef =
-        serverTxRef || `${orderNumber}-${Date.now().toString(36).toUpperCase()}`;
+        isInIframe && serverTxRef
+          ? serverTxRef
+          : `${orderNumber}-${Date.now().toString(36).toUpperCase()}`;
       setSavedOrderRef(orderNumber);
 
       // Record pending order lead in Supabase so design details are never lost
@@ -428,14 +441,14 @@ export function BuyCardCheckoutScreen({
               status: 'pending_payment',
             }),
             post_slug: `buy_card_${product.slug}`,
-            source: 'buy_card_flutterwave_checkout',
+            source: 'buy_card_paystack_checkout',
           },
         ]);
       } catch {}
 
       let paymentHandled = false;
-      await openFlutterwavePayment({
-        txRef,
+      await openPaystackPayment({
+        reference: txRef,
         amount: totalAmount,
         currency: 'NGN',
         customer: {
@@ -461,24 +474,24 @@ export function BuyCardCheckoutScreen({
           name: orderPayload.customer_name,
           referrer: referrer || '',
         },
-        onSuccess: async (flwResp: any) => {
+        onSuccess: async (psResp: any) => {
           paymentHandled = true;
-          const flwStatus = String(flwResp?.status || '').toLowerCase();
-          const finalTxRef = String(flwResp?.tx_ref || txRef);
-          const flwTransactionId = flwResp?.transaction_id ? String(flwResp.transaction_id) : '';
-          const isSuccessful = flwStatus === 'successful' || flwStatus === 'completed';
+          const psStatus = String(psResp?.status || '').toLowerCase();
+          const finalTxRef = String(psResp?.reference || psResp?.trxref || psResp?.tx_ref || txRef);
+          const psTransactionId = psResp?.transaction_id ? String(psResp.transaction_id) : finalTxRef;
+          const isSuccessful = psStatus === 'success' || psStatus === 'successful' || psStatus === 'completed';
 
           if (!isSuccessful) {
             setErrorMessage(
-              `Flutterwave returned status "${flwStatus || 'incomplete'}". Please retry payment or message CHIPNG support.`
+              `Paystack returned status "${psStatus || 'incomplete'}". Please retry payment or message CHIPNG support.`
             );
             setSubmitting(false);
             return;
           }
 
-          // Attempt server-side verification & recording
+          // Server-side Paystack verification & recording
           try {
-            await fetch(`/api/flutterwave/verify-ref/${encodeURIComponent(finalTxRef)}`, {
+            await fetch(`/api/paystack/verify-ref/${encodeURIComponent(finalTxRef)}`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -520,7 +533,7 @@ export function BuyCardCheckoutScreen({
           const receiptOrder = {
             order_number: orderNumber,
             tx_ref: finalTxRef,
-            flw_transaction_id: flwTransactionId || null,
+            flw_transaction_id: psTransactionId || null,
             payment_status: 'successful' as const,
             fulfillment_status: 'paid_awaiting_design_proof',
             product_id: product.id,
@@ -544,7 +557,7 @@ export function BuyCardCheckoutScreen({
           } catch {}
 
           trackVerifiedPurchase({
-            transactionId: flwTransactionId || finalTxRef,
+            transactionId: psTransactionId || finalTxRef,
             orderNumber,
             productId: product.id,
             productName: product.name,
@@ -560,25 +573,26 @@ export function BuyCardCheckoutScreen({
           hasInitiatedRedirectRef.current = true;
           const qs = new URLSearchParams({
             order: orderNumber,
-            tx_ref: finalTxRef,
+            reference: finalTxRef,
+            trxref: finalTxRef,
             mode: 'inline',
           });
           if (serverAccessToken) qs.set('token', serverAccessToken);
-          if (flwTransactionId) qs.set('transaction_id', flwTransactionId);
+          if (psTransactionId) qs.set('transaction_id', psTransactionId);
           window.location.assign(`/buy-card/payment-status?${qs.toString()}`);
         },
         onClose: () => {
           if (!paymentHandled) {
             setSubmitting(false);
             setErrorMessage(
-              `Payment window was closed before completion (Order Ref: ${orderNumber}). Click "Pay with Flutterwave" to continue whenever you are ready.`
+              `Payment window was closed before completion (Order Ref: ${orderNumber}). Click "Pay with Paystack" to continue whenever you are ready.`
             );
           }
         },
       });
     } catch (err: any) {
       setErrorMessage(
-        err?.message || 'Unable to open Flutterwave checkout. Please check your internet connection and retry.'
+        err?.message || 'Unable to open Paystack checkout. Please check your internet connection and retry.'
       );
       setSubmitting(false);
     }
@@ -599,7 +613,7 @@ export function BuyCardCheckoutScreen({
     <div className="min-h-screen bg-neutral-50 dark:bg-[#08090b] text-neutral-950 dark:text-white flex flex-col selection:bg-[#16a34a]/20 selection:text-[#16a34a]">
       <SeoHead
         title={`Checkout — ${product.name} | CHIPNG`}
-        description="Complete your custom CHIPNG NFC smart business card order securely via Flutterwave."
+        description="Complete your custom CHIPNG NFC smart business card order securely via Paystack."
         canonicalPath="/buy-card/checkout"
         noindex={true}
       />
@@ -1217,11 +1231,11 @@ export function BuyCardCheckoutScreen({
                 </div>
               )}
 
-              {/* STEP 4: Final Review & Flutterwave Payment */}
+              {/* STEP 4: Final Review & Paystack Payment */}
               {step === 4 && (
                 <div className="space-y-6">
                   <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                    Confirm your shipping and customization details below, then pay securely via Flutterwave (Card, Bank Transfer, or USSD).
+                    Confirm your shipping and customization details below, then pay securely via Paystack (Card, Bank Transfer, USSD, or Apple Pay).
                   </p>
 
                   {/* Customer & Delivery Recap */}
@@ -1313,7 +1327,7 @@ export function BuyCardCheckoutScreen({
                     </div>
                     <div className="flex items-start gap-2">
                       <Lock className="w-4 h-4 text-[#16a34a] shrink-0 mt-0.5" />
-                      <span>Encrypted Flutterwave payment (Card, Transfer, USSD)</span>
+                      <span>Encrypted Paystack payment (Card, Transfer, USSD)</span>
                     </div>
                   </div>
                 </div>
@@ -1356,16 +1370,16 @@ export function BuyCardCheckoutScreen({
                   <button
                     type="button"
                     disabled={submitting}
-                    onClick={handleProceedToFlutterwave}
+                    onClick={handleProceedToPaystack}
                     className="px-7 py-3.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white text-sm font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 min-h-[50px] whitespace-nowrap shadow-sm"
                   >
                     {submitting ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin" /> Opening Flutterwave Checkout...
+                        <Loader2 className="w-4 h-4 animate-spin" /> Opening Paystack Checkout...
                       </>
                     ) : (
                       <>
-                        <Lock className="w-4 h-4" /> Pay {formatNaira(totalAmount)} with Flutterwave
+                        <Lock className="w-4 h-4" /> Pay {formatNaira(totalAmount)} with Paystack
                       </>
                     )}
                   </button>
@@ -1483,7 +1497,7 @@ export function BuyCardCheckoutScreen({
                     </span>
                   </div>
                   <p className="text-[11px] text-neutral-500 dark:text-neutral-400 leading-relaxed">
-                    Final price is verified against CHIPNG&apos;s live catalog before Flutterwave payment authorization.
+                    Final price is verified against CHIPNG&apos;s live catalog before Paystack payment authorization.
                   </p>
                 </div>
 

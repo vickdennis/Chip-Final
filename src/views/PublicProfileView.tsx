@@ -5,7 +5,7 @@ import { ExternalLink, Mail, Link as LinkIcon, Share, Globe, Phone, MapPin, User
 import { supabase } from '../supabaseClient';
 import { SOCIAL_PLATFORMS } from './UserDashboard';
 import { SocialMediaIconBadge, SocialIconStyle } from '../components/social/SocialMediaIconBadge';
-import { openFlutterwavePayment } from '../utils/flutterwaveClient';
+import { openPaystackPayment } from '../utils/paystackClient';
 import { QRCodeSVG } from 'qrcode.react';
 import BrandLogo from '../components/BrandLogo';
 import chipngExactTile from '../assets/images/chipng_exact_tile.png';
@@ -1107,7 +1107,7 @@ export default function PublicProfileView({ onNavigate, username, autoDownloadVC
                         onClick={async () => {
                           try {
                             const txRef = `PROD-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-                            await openFlutterwavePayment({
+                            await openPaystackPayment({
                               txRef,
                               amount: prodCheckout.checkoutAmount,
                               currency: prodCheckout.checkoutCurrency,
@@ -1123,7 +1123,7 @@ export default function PublicProfileView({ onNavigate, username, autoDownloadVC
                                 base_ngn_price: baseNgn,
                               },
                               onSuccess: async (response: any) => {
-                                const ref = response?.tx_ref || response?.transaction_id || txRef;
+                                const ref = response?.reference || response?.tx_ref || response?.transaction_id || txRef;
                                 try {
                                   await supabase.from('purchases').insert({
                                     product_id: p.id,
@@ -1154,7 +1154,7 @@ export default function PublicProfileView({ onNavigate, username, autoDownloadVC
                               },
                             });
                           } catch (e: any) {
-                            toast.error(e?.message || 'Failed to open Flutterwave checkout');
+                            toast.error(e?.message || 'Failed to open Paystack checkout');
                           }
                         }}
                         className={`w-full ${cardBgClass} text-current hover:bg-gray-200 transition-colors font-mono text-[12px] font-bold py-2.5 rounded-lg flex items-center justify-center gap-2 mt-auto cursor-pointer`}

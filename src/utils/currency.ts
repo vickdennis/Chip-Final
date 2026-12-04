@@ -1,7 +1,7 @@
 /**
  * CHIP NG - Global Location-Based Multi-Currency & FX Utility
  * Base catalog prices are stored in NGN (₦) and dynamically converted
- * to each visitor's local currency with Flutterwave multi-currency checkout compatibility.
+ * to each visitor's local currency with Paystack multi-currency checkout compatibility.
  */
 
 export interface CurrencyConfig {
@@ -10,36 +10,36 @@ export interface CurrencyConfig {
   name: string;
   flag: string;
   decimals: number;
-  flutterwaveSupported: boolean;
+  paystackSupported: boolean;
 }
 
 export const CURRENCIES: Record<string, CurrencyConfig> = {
-  NGN: { code: 'NGN', symbol: '₦', name: 'Nigerian Naira', flag: '🇳🇬', decimals: 0, flutterwaveSupported: true },
-  USD: { code: 'USD', symbol: '$', name: 'US Dollar', flag: '🇺🇸', decimals: 2, flutterwaveSupported: true },
-  GBP: { code: 'GBP', symbol: '£', name: 'British Pound', flag: '🇬🇧', decimals: 2, flutterwaveSupported: true },
-  EUR: { code: 'EUR', symbol: '€', name: 'Euro', flag: '🇪🇺', decimals: 2, flutterwaveSupported: true },
-  CAD: { code: 'CAD', symbol: 'CA$', name: 'Canadian Dollar', flag: '🇨🇦', decimals: 2, flutterwaveSupported: true },
-  AUD: { code: 'AUD', symbol: 'A$', name: 'Australian Dollar', flag: '🇦🇺', decimals: 2, flutterwaveSupported: true },
-  GHS: { code: 'GHS', symbol: 'GH₵', name: 'Ghanaian Cedi', flag: '🇬🇭', decimals: 2, flutterwaveSupported: true },
-  KES: { code: 'KES', symbol: 'KSh', name: 'Kenyan Shilling', flag: '🇰🇪', decimals: 0, flutterwaveSupported: true },
-  ZAR: { code: 'ZAR', symbol: 'R', name: 'South African Rand', flag: '🇿🇦', decimals: 2, flutterwaveSupported: true },
-  AED: { code: 'AED', symbol: 'AED ', name: 'UAE Dirham', flag: '🇦🇪', decimals: 2, flutterwaveSupported: true },
-  RWF: { code: 'RWF', symbol: 'RF ', name: 'Rwandan Franc', flag: '🇷🇼', decimals: 0, flutterwaveSupported: true },
-  UGX: { code: 'UGX', symbol: 'USh ', name: 'Ugandan Shilling', flag: '🇺🇬', decimals: 0, flutterwaveSupported: true },
-  TZS: { code: 'TZS', symbol: 'TSh ', name: 'Tanzanian Shilling', flag: '🇹🇿', decimals: 0, flutterwaveSupported: true },
-  XOF: { code: 'XOF', symbol: 'CFA ', name: 'West African CFA', flag: '🇸🇳', decimals: 0, flutterwaveSupported: true },
-  XAF: { code: 'XAF', symbol: 'FCFA ', name: 'Central African CFA', flag: '🇨🇲', decimals: 0, flutterwaveSupported: true },
-  ZMW: { code: 'ZMW', symbol: 'ZK ', name: 'Zambian Kwacha', flag: '🇿🇲', decimals: 2, flutterwaveSupported: true },
-  EGP: { code: 'EGP', symbol: 'E£', name: 'Egyptian Pound', flag: '🇪🇬', decimals: 2, flutterwaveSupported: true },
-  INR: { code: 'INR', symbol: '₹', name: 'Indian Rupee', flag: '🇮🇳', decimals: 0, flutterwaveSupported: false },
-  SAR: { code: 'SAR', symbol: 'SAR ', name: 'Saudi Riyal', flag: '🇸🇦', decimals: 2, flutterwaveSupported: false },
-  QAR: { code: 'QAR', symbol: 'QAR ', name: 'Qatari Riyal', flag: '🇶🇦', decimals: 2, flutterwaveSupported: false },
-  CHF: { code: 'CHF', symbol: 'CHF ', name: 'Swiss Franc', flag: '🇨🇭', decimals: 2, flutterwaveSupported: false },
-  JPY: { code: 'JPY', symbol: '¥', name: 'Japanese Yen', flag: '🇯🇵', decimals: 0, flutterwaveSupported: false },
-  CNY: { code: 'CNY', symbol: '¥', name: 'Chinese Yuan', flag: '🇨🇳', decimals: 2, flutterwaveSupported: false },
-  SGD: { code: 'SGD', symbol: 'S$', name: 'Singapore Dollar', flag: '🇸🇬', decimals: 2, flutterwaveSupported: false },
-  BRL: { code: 'BRL', symbol: 'R$', name: 'Brazilian Real', flag: '🇧🇷', decimals: 2, flutterwaveSupported: false },
-  MXN: { code: 'MXN', symbol: 'MX$', name: 'Mexican Peso', flag: '🇲🇽', decimals: 2, flutterwaveSupported: false },
+  NGN: { code: 'NGN', symbol: '₦', name: 'Nigerian Naira', flag: '🇳🇬', decimals: 0, paystackSupported: true },
+  USD: { code: 'USD', symbol: '$', name: 'US Dollar', flag: '🇺🇸', decimals: 2, paystackSupported: true },
+  GBP: { code: 'GBP', symbol: '£', name: 'British Pound', flag: '🇬🇧', decimals: 2, paystackSupported: false },
+  EUR: { code: 'EUR', symbol: '€', name: 'Euro', flag: '🇪🇺', decimals: 2, paystackSupported: false },
+  CAD: { code: 'CAD', symbol: 'CA$', name: 'Canadian Dollar', flag: '🇨🇦', decimals: 2, paystackSupported: false },
+  AUD: { code: 'AUD', symbol: 'A$', name: 'Australian Dollar', flag: '🇦🇺', decimals: 2, paystackSupported: false },
+  GHS: { code: 'GHS', symbol: 'GH₵', name: 'Ghanaian Cedi', flag: '🇬🇭', decimals: 2, paystackSupported: true },
+  KES: { code: 'KES', symbol: 'KSh', name: 'Kenyan Shilling', flag: '🇰🇪', decimals: 0, paystackSupported: true },
+  ZAR: { code: 'ZAR', symbol: 'R', name: 'South African Rand', flag: '🇿🇦', decimals: 2, paystackSupported: true },
+  AED: { code: 'AED', symbol: 'AED ', name: 'UAE Dirham', flag: '🇦🇪', decimals: 2, paystackSupported: false },
+  RWF: { code: 'RWF', symbol: 'RF ', name: 'Rwandan Franc', flag: '🇷🇼', decimals: 0, paystackSupported: false },
+  UGX: { code: 'UGX', symbol: 'USh ', name: 'Ugandan Shilling', flag: '🇺🇬', decimals: 0, paystackSupported: false },
+  TZS: { code: 'TZS', symbol: 'TSh ', name: 'Tanzanian Shilling', flag: '🇹🇿', decimals: 0, paystackSupported: false },
+  XOF: { code: 'XOF', symbol: 'CFA ', name: 'West African CFA', flag: '🇸🇳', decimals: 0, paystackSupported: true },
+  XAF: { code: 'XAF', symbol: 'FCFA ', name: 'Central African CFA', flag: '🇨🇲', decimals: 0, paystackSupported: false },
+  ZMW: { code: 'ZMW', symbol: 'ZK ', name: 'Zambian Kwacha', flag: '🇿🇲', decimals: 2, paystackSupported: false },
+  EGP: { code: 'EGP', symbol: 'E£', name: 'Egyptian Pound', flag: '🇪🇬', decimals: 2, paystackSupported: false },
+  INR: { code: 'INR', symbol: '₹', name: 'Indian Rupee', flag: '🇮🇳', decimals: 0, paystackSupported: false },
+  SAR: { code: 'SAR', symbol: 'SAR ', name: 'Saudi Riyal', flag: '🇸🇦', decimals: 2, paystackSupported: false },
+  QAR: { code: 'QAR', symbol: 'QAR ', name: 'Qatari Riyal', flag: '🇶🇦', decimals: 2, paystackSupported: false },
+  CHF: { code: 'CHF', symbol: 'CHF ', name: 'Swiss Franc', flag: '🇨🇭', decimals: 2, paystackSupported: false },
+  JPY: { code: 'JPY', symbol: '¥', name: 'Japanese Yen', flag: '🇯🇵', decimals: 0, paystackSupported: false },
+  CNY: { code: 'CNY', symbol: '¥', name: 'Chinese Yuan', flag: '🇨🇳', decimals: 2, paystackSupported: false },
+  SGD: { code: 'SGD', symbol: 'S$', name: 'Singapore Dollar', flag: '🇸🇬', decimals: 2, paystackSupported: false },
+  BRL: { code: 'BRL', symbol: 'R$', name: 'Brazilian Real', flag: '🇧🇷', decimals: 2, paystackSupported: false },
+  MXN: { code: 'MXN', symbol: 'MX$', name: 'Mexican Peso', flag: '🇲🇽', decimals: 2, paystackSupported: false },
 };
 
 // Quick-select featured currencies shown in navbar/shop switcher
@@ -246,7 +246,7 @@ export function getCurrencyConfig(currencyCode: string): CurrencyConfig {
       name: upper,
       flag: '🌍',
       decimals: 2,
-      flutterwaveSupported: false,
+      paystackSupported: false,
     }
   );
 }
@@ -307,11 +307,11 @@ export function formatCurrencyAmount(
 }
 
 /**
- * Returns the exact amount and Flutterwave-supported currency to charge at checkout.
- * If the visitor's display currency isn't directly supported by Flutterwave inline,
- * safely falls back to USD settlement so foreign cards/Apple Pay never fail.
+ * Returns the exact amount and Paystack-supported currency to charge at checkout.
+ * If the visitor's display currency isn't directly settled by Paystack,
+ * safely falls back to USD settlement so foreign cards/Apple Pay work smoothly.
  */
-export function getFlutterwaveCheckoutDetails(
+export function getPaystackCheckoutDetails(
   ngnAmount: number,
   displayCurrency: string,
   rates: Record<string, number> = FALLBACK_RATES_FROM_NGN
@@ -325,7 +325,7 @@ export function getFlutterwaveCheckoutDetails(
   const cfg = getCurrencyConfig(displayCurrency);
   const displayAmount = convertFromNgn(ngnAmount, cfg.code, rates);
 
-  if (cfg.flutterwaveSupported) {
+  if (cfg.paystackSupported) {
     return {
       checkoutCurrency: cfg.code,
       checkoutAmount: displayAmount,
@@ -346,38 +346,23 @@ export function getFlutterwaveCheckoutDetails(
 }
 
 /**
- * Returns optimal Flutterwave payment_options for the chosen checkout currency.
+ * Returns optimal Paystack channels for the chosen checkout currency.
  */
-export function getFlutterwavePaymentOptions(currencyCode: string): string {
+export function getPaystackChannels(currencyCode: string): string[] {
   const c = (currencyCode || 'NGN').toUpperCase();
   switch (c) {
     case 'NGN':
-      return 'card,banktransfer,ussd,opay';
+      return ['card', 'bank', 'ussd', 'qr', 'bank_transfer'];
     case 'GHS':
-      return 'card,mobilemoneyghana';
     case 'KES':
-      return 'card,mpesa';
-    case 'RWF':
-      return 'card,mobilemoneyrwanda';
-    case 'UGX':
-      return 'card,mobilemoneyuganda';
-    case 'ZMW':
-      return 'card,mobilemoneyzambia';
     case 'XOF':
-    case 'XAF':
-      return 'card,mobilemoneyfranco';
-    case 'TZS':
-      return 'card,mobilemoneytanzania';
+      return ['card', 'mobile_money'];
     case 'ZAR':
-      return 'card,1voucher';
+      return ['card', 'eft'];
     case 'USD':
-    case 'GBP':
-    case 'EUR':
-    case 'CAD':
-    case 'AUD':
-      return 'card,applepay,googlepay';
+      return ['card'];
     default:
-      return 'card';
+      return ['card'];
   }
 }
 

@@ -15,7 +15,7 @@ import {
   TrendingUp,
   CreditCard
 } from 'lucide-react';
-import { openFlutterwavePayment } from '../utils/flutterwaveClient';
+import { openPaystackPayment } from '../utils/paystackClient';
 import { supabase } from '../supabaseClient';
 import { toast } from './Toast';
 import { useCurrency } from '../context/CurrencyContext';
@@ -37,12 +37,12 @@ export default function ProUpgradeModal({
   defaultFeature
 }: ProUpgradeModalProps) {
   const { formatNgn, getCheckout } = useCurrency();
-  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('annual');
+  const [billingCycle, setBillingCycle] = useState<'monthly' | 'annual'>('monthly');
   const [upgrading, setUpgrading] = useState(false);
 
   if (!isOpen) return null;
 
-  const monthlyPrice = 4999; // ₦4,999/mo
+  const monthlyPrice = 5000; // ₦5,000/mo
   const annualPrice = 45000; // ₦45,000/yr (~₦3,750/mo - Save 25%)
   const activeNgnPrice = billingCycle === 'annual' ? annualPrice : monthlyPrice;
   const checkout = getCheckout(activeNgnPrice);
@@ -75,8 +75,10 @@ export default function ProUpgradeModal({
         return;
       }
 
-      // Real Flutterwave Payment in visitor's local/supported currency
-      await openFlutterwavePayment({
+      // Real Paystack Payment in visitor's local/supported currency
+      const proRef = `PRO_${Date.now()}_${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+      await openPaystackPayment({
+        reference: proRef,
         amount: checkout.checkoutAmount,
         currency: checkout.checkoutCurrency,
         customer: {
@@ -86,7 +88,15 @@ export default function ProUpgradeModal({
         },
         title: `CHIP NG Pro Subscription (${billingCycle === 'annual' ? 'Annual Plan' : 'Monthly Plan'})`,
         description: 'Advanced Tap Analytics, 2-Way Contact Capture, Automatic CRM Export, Premium Branding & Interstitial Intro Video',
-        onSuccess: async () => {
+        meta: {
+          purchase_type: 'pro_subscription',
+          billing_cycle: billingCycle,
+          user_id: profile?.id || '',
+          username: profile?.username || '',
+          base_ngn_total: activeNgnPrice,
+        },
+        onSuccess: async (res: any) => {
+          const refStr = res?.reference || res?.trxref || proRef;
           const targetId = profile?.id;
           if (targetId) {
             await supabase.from('profiles').update({
@@ -256,7 +266,7 @@ export default function ProUpgradeModal({
             className="w-full py-3.5 px-6 rounded-2xl bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 hover:opacity-90 active:scale-[0.99] transition-all cursor-pointer shadow-md"
           >
             <Crown className="w-4 h-4 text-amber-500" />
-            <span>{upgrading ? 'Processing Upgrade...' : `Subscribe via Flutterwave (${formattedPay}/${billingCycle === 'annual' ? 'yr' : 'mo'})`}</span>
+            <span>{upgrading ? 'Processing Upgrade...' : `Subscribe via Paystack (${formattedPay}/${billingCycle === 'annual' ? 'yr' : 'mo'})`}</span>
           </button>
 
           <button

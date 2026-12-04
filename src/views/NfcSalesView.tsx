@@ -197,13 +197,19 @@ export default function NfcSalesView({
   toggleDarkMode = () => {},
   session,
 }: NfcSalesViewProps) {
-  // Detect dedicated Payment Status route or Flutterwave callback parameters
+  // Detect dedicated Payment Status route or Paystack callback parameters
   const isPaymentStatusRoute = (() => {
     if (typeof window === 'undefined') return false;
     const path = window.location.pathname.toLowerCase().replace(/\/+$/, '');
     if (path === '/buy-card/payment-status' || path === '/buycard/payment-status') return true;
     const params = new URLSearchParams(window.location.search);
-    return Boolean(params.get('tx_ref') || params.get('transaction_id') || (params.get('order') && params.get('token')));
+    return Boolean(
+      params.get('reference') ||
+        params.get('trxref') ||
+        params.get('tx_ref') ||
+        params.get('transaction_id') ||
+        (params.get('order') && params.get('token'))
+    );
   })();
 
   if (isPaymentStatusRoute) {
@@ -1394,7 +1400,7 @@ function BuyCardSalesExperience({
                 {[
                   { icon: CheckCircle2, label: 'Free layout edits before print' },
                   { icon: ShieldCheck, label: '12-Month Free Chip Warranty' },
-                  { icon: Lock, label: 'Encrypted Flutterwave checkout' },
+                  { icon: Lock, label: 'Encrypted Paystack checkout' },
                   { icon: Truck, label: '24–48h Lagos · DHL & GIG nationwide' },
                 ].map((item) => {
                   const Icon = item.icon;
@@ -1477,7 +1483,7 @@ function BuyCardSalesExperience({
               Order your custom CHIPNG smart card today.
             </h2>
             <p className="text-sm sm:text-base text-neutral-600 dark:text-neutral-400 max-w-xl mx-auto">
-              Pick your card, upload your logo, approve your WhatsApp proof before production, and pay securely via Flutterwave. Prefer to chat first? Message our Lekki studio directly.
+              Pick your card, upload your logo, approve your WhatsApp proof before production, and pay securely via Paystack. Prefer to chat first? Message our Lekki studio directly.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
@@ -1533,7 +1539,7 @@ function BuyCardSalesExperience({
             <p className="font-semibold text-neutral-800 dark:text-neutral-200">
               12-Month Free NFC Chip Replacement Warranty · Insured DHL &amp; GIG Shipping
             </p>
-            <p>© {new Date().getFullYear()} CHIPNG. Encrypted payments processed by Flutterwave.</p>
+            <p>© {new Date().getFullYear()} CHIPNG. Encrypted payments processed by Paystack.</p>
           </div>
         </div>
       </footer>

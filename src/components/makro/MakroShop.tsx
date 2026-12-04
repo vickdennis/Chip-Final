@@ -423,7 +423,7 @@ export const MakroShop: React.FC<MakroShopProps> = ({ onNavigate }) => {
                 </div>
                 <h4 className="text-xl font-extrabold text-white">CHIP Pro Dashboard</h4>
                 <div className="mt-2 flex items-baseline gap-2">
-                  <span className="text-3xl font-extrabold font-mono text-[#16a34a]">{formatNgn(3000)}</span>
+                  <span className="text-3xl font-extrabold font-mono text-[#16a34a]">{formatNgn(5000)}</span>
                   <span className="text-xs text-white/70 font-medium">/month (First 3 months 100% FREE with any card)</span>
                 </div>
                 <p className="text-xs text-white/70 mt-2 mb-6">

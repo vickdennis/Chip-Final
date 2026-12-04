@@ -4,7 +4,7 @@ import { CardCustomizationData } from './CardCustomizerModal';
 import { ShieldCheck, CheckCircle2, Copy, MessageCircle, ArrowRight, Sparkles, Building2, CreditCard, ChevronDown, ChevronUp, Lock, Loader2, AlertCircle } from 'lucide-react';
 import { trackTikTokEvent } from '../../utils/tiktokPixel';
 import { DhlLogisticsLogo, GigLogisticsLogo, LogisticsTrustBanner } from './LogisticsLogos';
-import { FLUTTERWAVE_PUBLIC_KEY, openFlutterwavePayment } from '../../utils/flutterwaveClient';
+import { openPaystackPayment } from '../../utils/paystackClient';
 import { useCurrency } from '../../context/CurrencyContext';
 import { WORLD_COUNTRIES } from '../../utils/countryData';
 import { formatCurrencyAmount, getInternationalShippingNgn } from '../../utils/currency';
@@ -25,7 +25,7 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
 }) => {
   const { currency, countryCode, formatNgn, getCheckout } = useCurrency();
 
-  const [paymentMethod, setPaymentMethod] = useState<'flutterwave' | 'transfer'>('flutterwave');
+  const [paymentMethod, setPaymentMethod] = useState<'paystack' | 'transfer'>('paystack');
   const [copiedBank, setCopiedBank] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState<any>(null);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -43,7 +43,7 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
 
   useEffect(() => {
     if ((currency !== 'NGN' || deliveryCountry !== 'NG') && paymentMethod === 'transfer') {
-      setPaymentMethod('flutterwave');
+      setPaymentMethod('paystack');
     }
   }, [currency, deliveryCountry, paymentMethod]);
 
@@ -106,19 +106,19 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
 
   if (!isOpen) return null;
 
-  const handleFlutterwaveSuccess = async (reference: any) => {
+  const handlePaystackSuccess = async (reference: any) => {
     setIsProcessing(true);
     setPaymentError(null);
-    const refString = reference?.tx_ref || reference?.transaction_id || reference?.reference || reference?.trxref || `CHIP-${Date.now()}`;
+    const refString = reference?.reference || reference?.trxref || reference?.tx_ref || reference?.transaction_id || `CHIP-${Date.now()}`;
     setPaymentSuccess({ ...reference, reference: refString });
 
     try {
-      // Secure Server-Side Flutterwave Verification and Order Persistence
+      // Secure Server-Side Paystack Verification and Order Persistence
       const resolvedLocation = deliveryAddress.trim()
         ? `${deliveryAddress.trim()}, ${deliveryCountryObj.name}`
         : deliveryCountryObj.name;
 
-      const verifyRes = await fetch(`/api/flutterwave/verify-ref/${encodeURIComponent(refString)}`, {
+      const verifyRes = await fetch(`/api/paystack/verify-ref/${encodeURIComponent(refString)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -180,7 +180,7 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
     }
   };
 
-  const handleFlutterwaveClose = () => {
+  const handlePaystackClose = () => {
     setIsProcessing(false);
     // Trigger automated follow-up webhook for abandoned checkout
     fetch('/api/funnel/webhook-trigger', {
@@ -198,8 +198,8 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
     }).catch(() => {});
   };
 
-  // Dedicated robust Flutterwave payment launcher
-  const triggerFlutterwave = async () => {
+  // Dedicated robust Paystack payment launcher
+  const triggerPaystack = async () => {
     if (!deliveryAddress.trim()) {
       setPaymentError(`Please enter your street / city delivery address in ${deliveryCountryObj.name}.`);
       return;
@@ -211,8 +211,8 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
     const customerEmail = data.email?.trim() || 'customer@chipng.com';
 
     try {
-      await openFlutterwavePayment({
-        txRef,
+      await openPaystackPayment({
+        reference: txRef,
         amount: checkout.checkoutAmount,
         currency: checkout.checkoutCurrency,
         customer: {
@@ -235,17 +235,17 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
         },
         onSuccess: (res: any) => {
           setIsProcessing(false);
-          handleFlutterwaveSuccess(res || { tx_ref: txRef });
+          handlePaystackSuccess(res || { reference: txRef });
         },
         onClose: () => {
           setIsProcessing(false);
-          handleFlutterwaveClose();
+          handlePaystackClose();
         },
       });
     } catch (err: any) {
-      console.error('Flutterwave popup error:', err);
+      console.error('Paystack popup error:', err);
       setIsProcessing(false);
-      setPaymentError(err?.message || 'Unable to open Flutterwave payment modal. Please try again.');
+      setPaymentError(err?.message || 'Unable to open Paystack payment modal. Please try again.');
     }
   };
 
@@ -296,7 +296,7 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
     }
 
     // 2. Register order and transition to Stage 6B onboarding
-    handleFlutterwaveSuccess({ reference: refString });
+    handlePaystackSuccess({ reference: refString });
   };
 
   const copyBankDetails = () => {
@@ -337,7 +337,7 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
         {!paymentSuccess && (
           <button
             onClick={() => {
-              handleFlutterwaveClose();
+              handlePaystackClose();
               onClose();
             }}
             className="absolute top-5 right-5 w-9 h-9 flex items-center justify-center rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer z-20"
@@ -510,10 +510,10 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
                   type="button"
                   onClick={() => {
                     setPaymentError(null);
-                    setPaymentMethod('flutterwave');
+                    setPaymentMethod('paystack');
                   }}
                   className={`p-3.5 rounded-2xl border flex items-center justify-center gap-2 text-sm font-bold transition-all cursor-pointer ${
-                    paymentMethod === 'flutterwave'
+                    paymentMethod === 'paystack'
                       ? 'border-[#B600A8] bg-[#B600A8]/15 text-white shadow-md'
                       : 'border-white/10 bg-white/5 text-white/60 hover:text-white'
                   }`}
@@ -521,8 +521,8 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
                   <CreditCard className="w-4 h-4 text-[#B600A8]" />
                   <span>
                     {currency === 'NGN'
-                      ? 'Flutterwave (Card / USSD / Apple Pay)'
-                      : `Pay in ${checkout.checkoutCurrency} (Visa / Mastercard / Apple Pay / Google Pay)`}
+                      ? 'Paystack (Card / Bank / USSD / Apple Pay)'
+                      : `Pay in ${checkout.checkoutCurrency} (Visa / Mastercard / Apple Pay)`}
                   </span>
                 </button>
 
@@ -547,13 +547,13 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
             </div>
 
             {/* Payment Action Pane */}
-            {paymentMethod === 'flutterwave' ? (
+            {paymentMethod === 'paystack' ? (
               <div className="flex flex-col gap-3">
                 {paymentError && (
                   <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-2.5 text-xs text-amber-200">
                     <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                     <div className="flex-1">
-                      <p className="font-semibold text-amber-300 mb-1">Flutterwave Notice</p>
+                      <p className="font-semibold text-amber-300 mb-1">Paystack Notice</p>
                       <p className="leading-relaxed opacity-90">{paymentError}</p>
                       {isNigeriaDelivery && currency === 'NGN' && (
                         <button
@@ -571,18 +571,18 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
                 <button
                   type="button"
                   disabled={isProcessing}
-                  onClick={triggerFlutterwave}
+                  onClick={triggerPaystack}
                   className="w-full py-4 rounded-2xl font-bold text-base bg-gradient-to-r from-[#B600A8] to-[#7621B0] text-white hover:brightness-110 flex items-center justify-center gap-2 cursor-pointer shadow-xl shadow-purple-950/50 active:scale-98 transition-all disabled:opacity-75 disabled:cursor-wait"
                 >
                   {isProcessing ? (
                     <>
                       <Loader2 className="w-5 h-5 animate-spin" />
-                      <span>Connecting to Flutterwave...</span>
+                      <span>Connecting to Paystack...</span>
                     </>
                   ) : (
                     <>
                       <Lock className="w-4 h-4" />
-                      <span>Pay {formattedCheckoutPay} with Flutterwave</span>
+                      <span>Pay {formattedCheckoutPay} with Paystack</span>
                     </>
                   )}
                 </button>
@@ -603,7 +603,7 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
                     <div>
                       <span className="font-bold text-white block">Bank-Grade Checkout Security</span>
                       <span className="text-white/60 text-[11px] leading-relaxed">
-                        Processed via Flutterwave using PCI-DSS Level 1 certified 256-bit encryption. We never see or store your banking credentials.
+                        Processed via Paystack using PCI-DSS Level 1 certified 256-bit encryption. We never see or store your banking credentials.
                       </span>
                     </div>
                   </div>

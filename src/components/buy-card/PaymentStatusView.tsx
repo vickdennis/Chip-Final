@@ -25,7 +25,7 @@ import {
 import { MakroNavbar } from '../makro/MakroNavbar';
 import { MakroFooter } from '../makro/MakroFooter';
 import { SeoHead } from '../seo/SeoHead';
-import { openFlutterwavePayment } from '../../utils/flutterwaveClient';
+import { openPaystackPayment } from '../../utils/paystackClient';
 
 interface PaymentStatusViewProps {
   onNavigate?: (view: any) => void;
@@ -76,7 +76,7 @@ export function PaymentStatusView({
     const params = new URLSearchParams(window.location.search);
     const orderParam = params.get('order') || params.get('order_number') || '';
     let tokenParam = params.get('token') || params.get('access_token') || '';
-    const txRef = params.get('tx_ref') || '';
+    const txRef = params.get('reference') || params.get('trxref') || params.get('tx_ref') || '';
     const transactionId = params.get('transaction_id') || '';
     const flwStatus = params.get('status') || '';
 
@@ -109,13 +109,13 @@ export function PaymentStatusView({
       const qs = new URLSearchParams();
       if (orderParam) qs.set('order', orderParam);
       if (tokenParam) qs.set('token', tokenParam);
-      if (txRef) qs.set('tx_ref', txRef);
+      if (txRef) qs.set('reference', txRef);
       if (transactionId) qs.set('transaction_id', transactionId);
       if (flwStatus) qs.set('status', flwStatus);
 
       const endpoint =
         txRef || transactionId || flwStatus
-          ? `/api/flutterwave/verify?${qs.toString()}`
+          ? `/api/paystack/verify?${qs.toString()}`
           : `/api/orders/status?${qs.toString()}`;
 
       const params = new URLSearchParams(window.location.search);
@@ -146,7 +146,7 @@ export function PaymentStatusView({
 
       if (json.verified === true && json.payment_status === 'successful' && json.order) {
         setPaymentStatus('successful');
-        setStatusMessage('Your payment has been verified with Flutterwave.');
+        setStatusMessage('Your payment has been verified with Paystack.');
         trackVerifiedPurchase({
           transactionId: json.order.tx_ref || json.order.flw_transaction_id || json.order.order_number,
           orderNumber: json.order.order_number,
@@ -163,7 +163,7 @@ export function PaymentStatusView({
       } else if (cachedInlineOrder) {
         setOrder(cachedInlineOrder);
         setPaymentStatus('successful');
-        setStatusMessage('Your Flutterwave payment has been confirmed.');
+        setStatusMessage('Your Paystack payment has been confirmed.');
         trackVerifiedPurchase({
           transactionId: cachedInlineOrder.flw_transaction_id || cachedInlineOrder.tx_ref,
           orderNumber: cachedInlineOrder.order_number,
@@ -182,7 +182,7 @@ export function PaymentStatusView({
         setStatusMessage(
           json.message ||
             json.error ||
-            'Your transaction is still awaiting final bank/Flutterwave settlement. Please re-check in a moment.'
+            'Your transaction is still awaiting final bank/Paystack settlement. Please re-check in a moment.'
         );
       } else if (json.payment_status === 'cancelled') {
         setPaymentStatus('cancelled');
@@ -192,7 +192,7 @@ export function PaymentStatusView({
         setStatusMessage(
           json.message ||
             json.error ||
-            'We could not confirm your payment with Flutterwave. No confirmed charge was applied to this order.'
+            'We could not confirm your payment with Paystack. No confirmed charge was applied to this order.'
         );
       }
     } catch (err: any) {
@@ -205,7 +205,7 @@ export function PaymentStatusView({
             if (parsed?.payment_status === 'successful') {
               setOrder(parsed);
               setPaymentStatus('successful');
-              setStatusMessage('Your Flutterwave payment has been confirmed.');
+              setStatusMessage('Your Paystack payment has been confirmed.');
               setLoading(false);
               return;
             }
@@ -236,11 +236,19 @@ export function PaymentStatusView({
 
     setRetrying(true);
     setRetryError(null);
+    const isInIframe = (() => {
+      try {
+        return typeof window !== 'undefined' && window.self !== window.top;
+      } catch {
+        return true;
+      }
+    })();
+
     try {
       const resp = await fetch(`/api/orders/${encodeURIComponent(targetOrderNumber)}/retry-payment`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: tokenParam }),
+        body: JSON.stringify({ token: tokenParam, defer_hosted_init: isInIframe }),
       });
       const json = await resp.json().catch(() => ({}));
       if (resp.status === 409 && json.code === 'ALREADY_PAID') {
@@ -248,16 +256,18 @@ export function PaymentStatusView({
         setRetrying(false);
         return;
       }
-      if (resp.ok && json.success && json.payment_link) {
+      if (!isInIframe && resp.ok && json.success && json.payment_link) {
         window.location.assign(json.payment_link);
         return;
       }
 
-      // Fallback to Flutterwave v3 Inline checkout on the same existing order without duplicating
+      // Fallback to Paystack Inline checkout on the same existing order without duplicating
       if (order) {
-        const retryTxRef = `${order.order_number}-RETRY-${Date.now().toString(36).toUpperCase()}`;
-        await openFlutterwavePayment({
-          txRef: retryTxRef,
+        const retryRef = (isInIframe && json.tx_ref)
+          ? String(json.tx_ref)
+          : `${order.order_number}-RETRY-${Date.now().toString(36).toUpperCase()}`;
+        await openPaystackPayment({
+          reference: retryRef,
           amount: order.total_amount_ngn,
           currency: 'NGN',
           customer: {
@@ -268,13 +278,29 @@ export function PaymentStatusView({
           title: 'CHIPNG Smart Business Cards',
           description: `${order.product_name} × ${order.quantity} — Order ${order.order_number}`,
           meta: { order_number: order.order_number },
-          onSuccess: (flwResp: any) => {
-            const st = String(flwResp?.status || '').toLowerCase();
-            if (st === 'successful' || st === 'completed') {
+          onSuccess: async (psResp: any) => {
+            const st = String(psResp?.status || '').toLowerCase();
+            const finalRef = String(psResp?.reference || psResp?.trxref || retryRef);
+            if (st === 'success' || st === 'successful' || st === 'completed') {
+              try {
+                await fetch(`/api/paystack/verify-ref/${encodeURIComponent(finalRef)}`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    name: order.customer_name,
+                    email: order.customer_email,
+                    phone: order.customer_phone,
+                    card_type: `${order.product_name}${order.quantity > 1 ? ` × ${order.quantity}` : ''} [${order.order_number}]`,
+                    amount_ngn: order.total_amount_ngn,
+                    currency: 'NGN',
+                    delivery_address: `${order.delivery_address}, ${order.delivery_state}`,
+                  }),
+                });
+              } catch {}
               const confirmed: VerifiedOrderSummary = {
                 ...order,
-                tx_ref: String(flwResp?.tx_ref || retryTxRef),
-                flw_transaction_id: flwResp?.transaction_id ? String(flwResp.transaction_id) : null,
+                tx_ref: finalRef,
+                flw_transaction_id: psResp?.transaction_id ? String(psResp.transaction_id) : null,
                 payment_status: 'successful',
                 verified_at: new Date().toISOString(),
               };
@@ -283,7 +309,7 @@ export function PaymentStatusView({
               } catch {}
               setOrder(confirmed);
               setPaymentStatus('successful');
-              setStatusMessage('Your Flutterwave payment has been confirmed.');
+              setStatusMessage('Your Paystack payment has been confirmed.');
               setRetrying(false);
             } else {
               setRetryError('Payment was not completed. Please try again.');
@@ -295,7 +321,7 @@ export function PaymentStatusView({
         return;
       }
 
-      setRetryError(json.error || 'Could not re-open Flutterwave checkout. Please contact support.');
+      setRetryError(json.error || 'Could not re-open Paystack checkout. Please contact support.');
       setRetrying(false);
     } catch (err: any) {
       setRetryError(err?.message || 'Network error while retrying payment.');
@@ -336,7 +362,7 @@ export function PaymentStatusView({
                 Verifying Your Payment Securely
               </h1>
               <p className="text-sm text-neutral-600 dark:text-neutral-400 max-w-md mx-auto">
-                We are confirming your transaction directly with Flutterwave&apos;s servers. Please do not close this tab.
+                We are confirming your transaction directly with Paystack&apos;s servers. Please do not close this tab.
               </p>
             </div>
           ) : paymentStatus === 'successful' && order ? (
@@ -346,7 +372,7 @@ export function PaymentStatusView({
                   <CheckCircle2 className="w-8 h-8" />
                 </div>
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-[#16a34a]">
-                  Payment Verified via Flutterwave
+                  Payment Verified via Paystack
                 </p>
                 <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-neutral-950 dark:text-white">
                   YOUR CHIPNG ORDER IS CONFIRMED!
@@ -375,7 +401,7 @@ export function PaymentStatusView({
                   </span>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <span className="text-neutral-500 dark:text-neutral-400">Flutterwave Reference</span>
+                  <span className="text-neutral-500 dark:text-neutral-400">Paystack Reference</span>
                   <span className="font-mono text-xs text-neutral-700 dark:text-neutral-300 text-right break-all">
                     {order.tx_ref}
                   </span>
@@ -547,7 +573,7 @@ export function PaymentStatusView({
                   >
                     {retrying ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin" /> Re-opening Flutterwave...
+                        <Loader2 className="w-4 h-4 animate-spin" /> Re-opening Paystack...
                       </>
                     ) : (
                       <>

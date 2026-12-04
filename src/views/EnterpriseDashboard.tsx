@@ -5,7 +5,7 @@ import {
   Building2, Users, CreditCard, Palette, BarChart, 
   Settings, LogOut, ArrowLeft, Plus, Check, Trash2, X, Activity, Eye, MousePointerClick
 } from 'lucide-react';
-import { openFlutterwavePayment } from '../utils/flutterwaveClient';
+import { openPaystackPayment } from '../utils/paystackClient';
 import BrandLogo from '../components/BrandLogo';
 import { useCurrency } from '../context/CurrencyContext';
 import { formatCurrencyAmount } from '../utils/currency';
@@ -286,7 +286,7 @@ export default function EnterpriseDashboard({ onNavigate, isDarkMode, toggleDark
               onClick={async () => {
                 const txRef = `ENT_${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
                 try {
-                  await openFlutterwavePayment({
+                  await openPaystackPayment({
                     txRef,
                     amount: enterpriseCheckout.checkoutAmount,
                     currency: enterpriseCheckout.checkoutCurrency,
@@ -299,7 +299,7 @@ export default function EnterpriseDashboard({ onNavigate, isDarkMode, toggleDark
                     onSuccess: handleCreateEnterpriseSuccess,
                   });
                 } catch (err: any) {
-                  toast.error(err?.message || 'Failed to open Flutterwave gateway');
+                  toast.error(err?.message || 'Failed to open Paystack gateway');
                 }
               }}
               className="flex-1 py-3.5 bg-[#16a34a] hover:bg-[#15803d] text-white rounded-full text-xs font-bold transition-all shadow-sm cursor-pointer"
@@ -647,7 +647,7 @@ export default function EnterpriseDashboard({ onNavigate, isDarkMode, toggleDark
                      onClick={async () => {
                        const txRef = `SEAT_${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
                        try {
-                         await openFlutterwavePayment({
+                         await openPaystackPayment({
                            txRef,
                            amount: seatsCheckout.checkoutAmount,
                            currency: seatsCheckout.checkoutCurrency,
@@ -670,7 +670,7 @@ export default function EnterpriseDashboard({ onNavigate, isDarkMode, toggleDark
                            },
                          });
                        } catch (err: any) {
-                         toast.error(err?.message || 'Failed to open Flutterwave gateway');
+                         toast.error(err?.message || 'Failed to open Paystack gateway');
                        }
                      }}
                      className="w-full py-3 bg-[#16a34a] hover:bg-[#15803d] text-white rounded-full text-xs font-bold uppercase tracking-wider transition-all shadow-sm cursor-pointer"

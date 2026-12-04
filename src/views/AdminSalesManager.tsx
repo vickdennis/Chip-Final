@@ -112,7 +112,7 @@ export default function AdminSalesManager() {
             NFC Card Sales &amp; Orders
           </h2>
           <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mt-1">
-            Verified Flutterwave checkouts, design-proof queue, buyer delivery states, and historical sales records.
+            Verified Paystack checkouts, design-proof queue, buyer delivery states, and historical sales records.
           </p>
         </div>
         <button
@@ -180,7 +180,7 @@ export default function AdminSalesManager() {
           <div>
             <h3 className="font-bold text-neutral-950 dark:text-white text-base">Customer Transaction History</h3>
             <p className="text-xs text-neutral-400 mt-0.5">
-              Aggregated across Flutterwave verified orders &amp; preserved historical sales
+              Aggregated across Paystack verified orders &amp; preserved historical sales
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">

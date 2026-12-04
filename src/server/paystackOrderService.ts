@@ -2,16 +2,12 @@ import type { Express, Request, Response } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
-import nodemailer from 'nodemailer';
-import { Resend } from 'resend';
 import {
   CANONICAL_BUY_CARD_PRODUCTS,
   BuyCardProduct,
   parseProductImages,
   CHIPNG_DISPLAY_PHONE,
-  CHIPNG_SUPPORT_EMAIL,
 } from '../data/buyCardCatalog.js';
-import { wrapChipngSupportEmail } from '../utils/resendEmailTemplates.js';
 import {
   sendOwnerPurchaseNotification,
   sendCustomerOrderReceiptEmail,
@@ -31,7 +27,7 @@ export interface NfcOrderRecord {
   tx_ref: string;
   flw_transaction_id?: string | null;
   flw_ref?: string | null;
-  payment_gateway: 'flutterwave';
+  payment_gateway: 'paystack' | 'flutterwave';
   payment_status: OrderPaymentStatus;
   fulfillment_status: string;
   product_id: string;
@@ -70,7 +66,7 @@ export interface NfcOrderRecord {
   updated_at: string;
 }
 
-export interface FlutterwaveServiceDeps {
+export interface PaystackServiceDeps {
   getSupabase: () => any;
   getAdminSupabase?: (req?: Request) => any;
   db?: any;
@@ -91,21 +87,27 @@ const ALLOWED_LOGO_MIMES = new Set([
 ]);
 const MAX_LOGO_BYTES = 5 * 1024 * 1024; // 5 MB
 
-function getFlwSecretKey(): string {
+function getPaystackSecretKey(): string {
   return (
-    process.env.FLW_SECRET_KEY ||
-    process.env.FLUTTERWAVE_SECRET_KEY ||
-    process.env.FLWSECK ||
+    process.env.PAYSTACK_SECRET_KEY ||
+    process.env.PAYSTACK_SECRET ||
+    process.env.PSK_SECRET_KEY ||
     ''
   ).trim();
 }
 
-function getFlwWebhookHash(): string {
-  return (
-    process.env.FLW_WEBHOOK_HASH ||
-    process.env.FLUTTERWAVE_WEBHOOK_HASH ||
+function getPaystackPublicKey(): string {
+  const candidate = (
+    process.env.VITE_PAYSTACK_PUBLIC_KEY ||
+    process.env.PAYSTACK_PUBLIC_KEY ||
+    process.env.VITE_PAYSTACK_PK ||
     ''
   ).trim();
+  // Defense in depth: never expose a secret key on a public endpoint
+  if (!candidate || candidate.startsWith('sk_')) {
+    return '';
+  }
+  return candidate;
 }
 
 function constantTimeEqual(a: string, b: string): boolean {
@@ -135,7 +137,7 @@ function generateAccessToken(): string {
 }
 
 function resolvePaymentStatusRedirectUrl(req: Request): string {
-  const configured = (process.env.FLW_REDIRECT_URL || '').trim();
+  const configured = (process.env.PAYSTACK_REDIRECT_URL || '').trim();
   if (configured) {
     return configured.replace(/\/+$/, '');
   }
@@ -154,6 +156,7 @@ function sanitizeOrderForClient(order: NfcOrderRecord) {
   return {
     order_number: order.order_number,
     tx_ref: order.tx_ref,
+    transaction_id: order.flw_transaction_id || null,
     flw_transaction_id: order.flw_transaction_id || null,
     flw_ref: order.flw_ref || null,
     payment_gateway: order.payment_gateway,
@@ -191,7 +194,11 @@ function sanitizeOrderForClient(order: NfcOrderRecord) {
  * and merges authoritative production prices & images onto the canonical buy-card lineup.
  */
 export async function fetchVerifiedBuyCardCatalog(supabase: any): Promise<BuyCardProduct[]> {
-  const baseline = CANONICAL_BUY_CARD_PRODUCTS.map((p) => ({ ...p, images: [...p.images], features: [...p.features] }));
+  const baseline = CANONICAL_BUY_CARD_PRODUCTS.map((p) => ({
+    ...p,
+    images: [...p.images],
+    features: [...p.features],
+  }));
   try {
     const { data: liveRows, error } = await supabase
       .from('products')
@@ -233,7 +240,7 @@ function ensureLocalSqliteOrderTable(db: any) {
         tx_ref TEXT NOT NULL,
         flw_transaction_id TEXT,
         flw_ref TEXT,
-        payment_gateway TEXT DEFAULT 'flutterwave',
+        payment_gateway TEXT DEFAULT 'paystack',
         payment_status TEXT NOT NULL DEFAULT 'pending',
         fulfillment_status TEXT NOT NULL DEFAULT 'awaiting_payment',
         product_id TEXT NOT NULL,
@@ -268,7 +275,7 @@ function ensureLocalSqliteOrderTable(db: any) {
       CREATE INDEX IF NOT EXISTS idx_local_nfc_orders_tx_ref ON nfc_orders(tx_ref);
     `);
   } catch (err) {
-    console.warn('[FlutterwaveService] Local nfc_orders SQLite setup warning:', err);
+    console.warn('[PaystackService] Local nfc_orders SQLite setup warning:', err);
   }
 }
 
@@ -296,7 +303,7 @@ function parseOrderRowFromDb(row: any): NfcOrderRecord {
     tx_ref: String(row.tx_ref),
     flw_transaction_id: row.flw_transaction_id || null,
     flw_ref: row.flw_ref || null,
-    payment_gateway: 'flutterwave',
+    payment_gateway: row.payment_gateway === 'flutterwave' ? 'flutterwave' : 'paystack',
     payment_status: (row.payment_status || 'pending') as OrderPaymentStatus,
     fulfillment_status: String(row.fulfillment_status || 'awaiting_payment'),
     product_id: String(row.product_id),
@@ -330,7 +337,7 @@ function parseOrderRowFromDb(row: any): NfcOrderRecord {
   };
 }
 
-async function persistOrder(order: NfcOrderRecord, deps: FlutterwaveServiceDeps): Promise<void> {
+async function persistOrder(order: NfcOrderRecord, deps: PaystackServiceDeps): Promise<void> {
   memoryOrdersByNumber.set(order.order_number, order);
   memoryOrdersByTxRef.set(order.tx_ref, order.order_number);
   for (const h of order.payment_history || []) {
@@ -364,6 +371,7 @@ async function persistOrder(order: NfcOrderRecord, deps: FlutterwaveServiceDeps)
             tx_ref = excluded.tx_ref,
             flw_transaction_id = excluded.flw_transaction_id,
             flw_ref = excluded.flw_ref,
+            payment_gateway = excluded.payment_gateway,
             payment_status = excluded.payment_status,
             fulfillment_status = excluded.fulfillment_status,
             payment_history = excluded.payment_history,
@@ -410,7 +418,7 @@ async function persistOrder(order: NfcOrderRecord, deps: FlutterwaveServiceDeps)
           order.updated_at
         );
     } catch (sqlErr) {
-      console.warn('[FlutterwaveService] SQLite persistOrder warning:', sqlErr);
+      console.warn('[PaystackService] SQLite persistOrder warning:', sqlErr);
     }
   }
 
@@ -460,16 +468,16 @@ async function persistOrder(order: NfcOrderRecord, deps: FlutterwaveServiceDeps)
       { onConflict: 'order_number' }
     );
     if (error) {
-      console.warn('[FlutterwaveService] Supabase nfc_orders upsert note:', error.message);
+      console.warn('[PaystackService] Supabase nfc_orders upsert note:', error.message);
     }
   } catch (sbErr: any) {
-    console.warn('[FlutterwaveService] Supabase nfc_orders upsert skipped:', sbErr?.message || sbErr);
+    console.warn('[PaystackService] Supabase nfc_orders upsert skipped:', sbErr?.message || sbErr);
   }
 }
 
 async function findOrder(
   lookup: { order_number?: string; tx_ref?: string },
-  deps: FlutterwaveServiceDeps
+  deps: PaystackServiceDeps
 ): Promise<NfcOrderRecord | null> {
   const orderNumber = lookup.order_number?.trim() || '';
   const txRef = lookup.tx_ref?.trim() || '';
@@ -493,7 +501,7 @@ async function findOrder(
         .maybeSingle();
       if (!error && data) return parseOrderRowFromDb(data);
 
-      // Search recent orders for historical retry tx_ref match
+      // Search recent orders for historical retry reference match
       const { data: recent } = await sb
         .from('nfc_orders')
         .select('*')
@@ -543,46 +551,59 @@ async function findOrder(
   return null;
 }
 
-async function initializeFlutterwaveStandardPayment(params: {
+async function initializePaystackStandardTransaction(params: {
   order: NfcOrderRecord;
   txRef: string;
   redirectBaseUrl: string;
   secretKey: string;
-}): Promise<{ ok: boolean; payment_link?: string; error?: string; raw?: any }> {
+}): Promise<{ ok: boolean; payment_link?: string; access_code?: string; error?: string; raw?: any }> {
   const { order, txRef, redirectBaseUrl, secretKey } = params;
-  const redirectUrl = `${redirectBaseUrl}?order=${encodeURIComponent(order.order_number)}&token=${encodeURIComponent(order.access_token)}`;
+  const callbackUrl = `${redirectBaseUrl}?order=${encodeURIComponent(order.order_number)}&token=${encodeURIComponent(order.access_token)}`;
 
   const payload = {
-    tx_ref: txRef,
-    amount: order.total_amount_ngn,
+    email: order.customer_email,
+    amount: Math.round(order.total_amount_ngn * 100), // Paystack requires Kobo subunits
     currency: 'NGN',
-    redirect_url: redirectUrl,
-    payment_options: 'card,banktransfer,ussd,account',
-    customer: {
-      email: order.customer_email,
-      phonenumber: order.customer_phone,
-      name: order.customer_name,
-    },
-    customizations: {
-      title: 'CHIPNG Smart Business Cards',
-      description: `${order.product_name} × ${order.quantity} — Order ${order.order_number}`,
-      logo: 'https://www.chipng.com/chipng_exact_tile.png',
-    },
-    meta: {
+    reference: txRef,
+    callback_url: callbackUrl,
+    channels: ['card', 'bank', 'ussd', 'qr', 'bank_transfer'],
+    metadata: {
       order_number: order.order_number,
       product_id: order.product_id,
       product_slug: order.product_slug,
       product_name: order.product_name,
+      card_tier: order.product_name,
       quantity: order.quantity,
       delivery_state: order.delivery_state,
+      delivery_address: order.delivery_address,
       business_name: order.business_name || '',
       preferred_card_name: order.preferred_card_name || '',
+      name: order.customer_name,
+      phone: order.customer_phone,
       referrer: order.referrer || '',
+      cancel_action: callbackUrl + '&status=cancelled',
+      custom_fields: [
+        {
+          display_name: 'Order Number',
+          variable_name: 'order_number',
+          value: order.order_number,
+        },
+        {
+          display_name: 'Card Edition',
+          variable_name: 'product_name',
+          value: `${order.product_name} × ${order.quantity}`,
+        },
+        {
+          display_name: 'Customer Phone',
+          variable_name: 'customer_phone',
+          value: order.customer_phone,
+        },
+      ],
     },
   };
 
   try {
-    const resp = await fetch('https://api.flutterwave.com/v3/payments', {
+    const resp = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${secretKey}`,
@@ -592,39 +613,44 @@ async function initializeFlutterwaveStandardPayment(params: {
     });
 
     const json: any = await resp.json().catch(() => ({}));
-    if (resp.ok && json?.status === 'success' && json?.data?.link) {
-      return { ok: true, payment_link: String(json.data.link), raw: json };
+    if (resp.ok && json?.status === true && json?.data?.authorization_url) {
+      return {
+        ok: true,
+        payment_link: String(json.data.authorization_url),
+        access_code: json.data.access_code ? String(json.data.access_code) : undefined,
+        raw: json,
+      };
     }
     return {
       ok: false,
-      error: json?.message || `Flutterwave returned HTTP ${resp.status}`,
+      error: json?.message || `Paystack returned HTTP ${resp.status}`,
       raw: json,
     };
   } catch (err: any) {
     return {
       ok: false,
-      error: err?.message || 'Unable to reach Flutterwave payment servers.',
+      error: err?.message || 'Unable to reach Paystack payment servers.',
     };
   }
 }
 
-async function verifyTransactionWithFlutterwaveApi(params: {
+async function verifyTransactionWithPaystackApi(params: {
+  reference?: string | null;
   transactionId?: string | null;
-  txRef?: string | null;
   secretKey: string;
 }): Promise<{ ok: boolean; data?: any; error?: string }> {
-  const { transactionId, txRef, secretKey } = params;
+  const { reference, transactionId, secretKey } = params;
+  const cleanRef = reference ? String(reference).trim() : '';
   const cleanId = transactionId ? String(transactionId).trim() : '';
-  const cleanRef = txRef ? String(txRef).trim() : '';
 
-  if (!cleanId && !cleanRef) {
-    return { ok: false, error: 'Missing transaction_id or tx_ref for Flutterwave verification.' };
+  if (!cleanRef && !cleanId) {
+    return { ok: false, error: 'Missing reference or transaction_id for Paystack verification.' };
   }
 
-  const endpoint =
-    cleanId && /^\d+$/.test(cleanId)
-      ? `https://api.flutterwave.com/v3/transactions/${encodeURIComponent(cleanId)}/verify`
-      : `https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=${encodeURIComponent(cleanRef || cleanId)}`;
+  // Paystack prefers verify by reference; numeric ID endpoint also exists for /transaction/:id
+  const endpoint = cleanRef
+    ? `https://api.paystack.co/transaction/verify/${encodeURIComponent(cleanRef)}`
+    : `https://api.paystack.co/transaction/${encodeURIComponent(cleanId)}`;
 
   try {
     const resp = await fetch(endpoint, {
@@ -635,22 +661,22 @@ async function verifyTransactionWithFlutterwaveApi(params: {
       },
     });
     const json: any = await resp.json().catch(() => ({}));
-    if (resp.ok && json?.status === 'success' && json?.data) {
+    if (resp.ok && json?.status === true && json?.data) {
       return { ok: true, data: json.data };
     }
     return {
       ok: false,
-      error: json?.message || `Flutterwave verification failed (HTTP ${resp.status}).`,
+      error: json?.message || `Paystack verification failed (HTTP ${resp.status}).`,
     };
   } catch (err: any) {
-    return { ok: false, error: err?.message || 'Network error while verifying with Flutterwave.' };
+    return { ok: false, error: err?.message || 'Network error while verifying with Paystack.' };
   }
 }
 
 async function syncVerifiedOrderToLegacyTablesAndNotify(
   order: NfcOrderRecord,
-  verifiedTxRef: string,
-  deps: FlutterwaveServiceDeps
+  verifiedRef: string,
+  deps: PaystackServiceDeps
 ): Promise<void> {
   const cardLabel = `${order.product_name}${order.quantity > 1 ? ` (×${order.quantity})` : ''} [${order.order_number}]`;
 
@@ -659,7 +685,7 @@ async function syncVerifiedOrderToLegacyTablesAndNotify(
     try {
       const existing = deps.db
         .prepare('SELECT id FROM nfc_sales WHERE payment_reference = ?')
-        .get(verifiedTxRef);
+        .get(verifiedRef);
       if (!existing) {
         deps.db
           .prepare(
@@ -672,7 +698,7 @@ async function syncVerifiedOrderToLegacyTablesAndNotify(
             order.customer_phone,
             cardLabel,
             order.total_amount_ngn,
-            verifiedTxRef
+            verifiedRef
           );
       }
 
@@ -694,22 +720,22 @@ async function syncVerifiedOrderToLegacyTablesAndNotify(
             order.total_amount_ngn,
             commissionRate,
             commissionAmount,
-            verifiedTxRef
+            verifiedRef
           );
       }
     } catch (sqlErr) {
-      console.warn('[FlutterwaveService] Local nfc_sales sync warning:', sqlErr);
+      console.warn('[PaystackService] Local nfc_sales sync warning:', sqlErr);
     }
   }
 
-  // 2. Supabase `purchases` & `nfc_sales` (idempotent by reference)
+  // 2. Supabase `purchases` & `card_funnel_leads` (idempotent by reference)
   try {
     const sb = deps.getAdminSupabase ? deps.getAdminSupabase() : deps.getSupabase();
 
     const { data: existingPurchase } = await sb
       .from('purchases')
       .select('id')
-      .eq('reference', verifiedTxRef)
+      .eq('reference', verifiedRef)
       .maybeSingle();
 
     if (!existingPurchase) {
@@ -719,14 +745,13 @@ async function syncVerifiedOrderToLegacyTablesAndNotify(
           amount: order.total_amount_ngn,
           platform_fee: 0,
           net_earnings: order.total_amount_ngn,
-          reference: verifiedTxRef,
+          reference: verifiedRef,
           status: 'completed',
           purchase_type: 'nfc_card',
         },
       ]);
     }
 
-    // Also update any incomplete checkout lead so abandoned recovery does not fire
     if (order.customer_email) {
       await sb
         .from('card_funnel_leads')
@@ -734,14 +759,14 @@ async function syncVerifiedOrderToLegacyTablesAndNotify(
         .eq('email', order.customer_email);
     }
   } catch (sbErr) {
-    console.warn('[FlutterwaveService] Supabase legacy sync note:', sbErr);
+    console.warn('[PaystackService] Supabase legacy sync note:', sbErr);
   }
 
   // 3. Dedicated Owner Purchase Alert + Independent Customer Receipt (idempotent, non-blocking)
   await Promise.allSettled([
     sendOwnerPurchaseNotification(
       {
-        txRef: verifiedTxRef,
+        txRef: verifiedRef,
         transactionId: order.flw_transaction_id || null,
         orderNumber: order.order_number,
         purchaseType: 'NFC Smart Card Order',
@@ -759,18 +784,31 @@ async function syncVerifiedOrderToLegacyTablesAndNotify(
         cardRoleTitle: order.design_preferences || undefined,
         companyName: order.business_name || undefined,
         logoUrl: order.logo_url || undefined,
-        notes: [order.brand_colors ? `Brand colors: ${order.brand_colors}` : '', order.special_instructions || '']
-          .filter(Boolean)
-          .join(' | ') || undefined,
-        source: '/buy-card (Verified Order)',
+        notes:
+          [order.brand_colors ? `Brand colors: ${order.brand_colors}` : '', order.special_instructions || '']
+            .filter(Boolean)
+            .join(' | ') || undefined,
+        source: '/buy-card (Verified Paystack Order)',
       },
       deps
     ),
-    sendCustomerOrderReceiptEmail(order, verifiedTxRef, deps),
+    sendCustomerOrderReceiptEmail(order, verifiedRef, deps),
   ]);
 }
 
-export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveServiceDeps) {
+export function registerPaystackOrderRoutes(app: Express, deps: PaystackServiceDeps) {
+  // 0. Public Paystack Configuration (strictly returns only public key, never sk_*)
+  app.get('/api/paystack/config', (_req: Request, res: Response) => {
+    const publicKey = getPaystackPublicKey();
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    return res.json({
+      success: Boolean(publicKey),
+      configured: Boolean(publicKey),
+      server_ready: Boolean(getPaystackSecretKey()),
+      publicKey,
+    });
+  });
+
   // 1. Live verified catalog endpoint for /buy-card
   app.get('/api/buy-card/catalog', async (_req: Request, res: Response) => {
     try {
@@ -782,7 +820,7 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         products,
         updated_at: new Date().toISOString(),
       });
-    } catch (err: any) {
+    } catch {
       return res.status(200).json({
         success: true,
         currency: 'NGN',
@@ -874,7 +912,7 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
     }
   });
 
-  // 3. Create pending order with server-authoritative pricing & initialize Flutterwave Standard Checkout
+  // 3. Create pending order with server-authoritative pricing & initialize Paystack Standard Checkout
   app.post('/api/orders/create-and-pay', async (req: Request, res: Response) => {
     try {
       const body = req.body || {};
@@ -914,7 +952,7 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         });
       }
 
-      // Authoritative server-side product & price lookup (NEVER trust client price!)
+      // Authoritative server-side product & price lookup (NEVER trust client price)
       const catalog = await fetchVerifiedBuyCardCatalog(deps.getSupabase());
       const matchedProduct = catalog.find(
         (p) => (productId && p.id === productId) || (productSlug && p.slug === productSlug)
@@ -945,7 +983,7 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         tx_ref: txRef,
         flw_transaction_id: null,
         flw_ref: null,
-        payment_gateway: 'flutterwave',
+        payment_gateway: 'paystack',
         payment_status: 'pending',
         fulfillment_status: 'awaiting_payment',
         product_id: matchedProduct.id,
@@ -976,7 +1014,7 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
             tx_ref: txRef,
             initiated_at: nowIso,
             status: 'pending',
-            note: 'Initial checkout session',
+            note: 'Initial Paystack checkout session',
           },
         ],
         flw_processor_response: null,
@@ -987,7 +1025,21 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
 
       await persistOrder(order, deps);
 
-      const secretKey = getFlwSecretKey();
+      if (body.defer_hosted_init) {
+        return res.json({
+          success: true,
+          inline_mode: true,
+          order_number: order.order_number,
+          access_token: order.access_token,
+          tx_ref: order.tx_ref,
+          unit_price_ngn: order.unit_price_ngn,
+          total_amount_ngn: order.total_amount_ngn,
+          currency: 'NGN',
+          payment_status: 'pending',
+        });
+      }
+
+      const secretKey = getPaystackSecretKey();
       if (!secretKey) {
         return res.status(503).json({
           success: false,
@@ -999,26 +1051,26 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
           total_amount_ngn: order.total_amount_ngn,
           currency: 'NGN',
           payment_status: 'pending',
-          error: `Your order reference (${order.order_number}) was saved, but Flutterwave server payment keys (FLW_SECRET_KEY) are not configured on this environment yet. Contact CHIPNG on WhatsApp (${CHIPNG_DISPLAY_PHONE}) with your order reference or configure FLW_SECRET_KEY on the server.`,
+          error: `Your order reference (${order.order_number}) was saved, but Paystack server payment key (PAYSTACK_SECRET_KEY) is not configured on this environment yet. Contact CHIPNG on WhatsApp (${CHIPNG_DISPLAY_PHONE}) with your order reference.`,
         });
       }
 
       const redirectBaseUrl = resolvePaymentStatusRedirectUrl(req);
-      const flwInit = await initializeFlutterwaveStandardPayment({
+      const pskInit = await initializePaystackStandardTransaction({
         order,
         txRef,
         redirectBaseUrl,
         secretKey,
       });
 
-      if (!flwInit.ok || !flwInit.payment_link) {
+      if (!pskInit.ok || !pskInit.payment_link) {
         return res.status(502).json({
           success: false,
-          code: 'FLUTTERWAVE_INIT_FAILED',
+          code: 'PAYSTACK_INIT_FAILED',
           order_number: order.order_number,
           access_token: order.access_token,
           tx_ref: order.tx_ref,
-          error: flwInit.error || 'Could not initialize Flutterwave hosted checkout. Please retry.',
+          error: pskInit.error || 'Could not initialize Paystack checkout. Please retry.',
         });
       }
 
@@ -1031,10 +1083,11 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         total_amount_ngn: order.total_amount_ngn,
         currency: 'NGN',
         payment_status: 'pending',
-        payment_link: flwInit.payment_link,
+        payment_link: pskInit.payment_link,
+        access_code: pskInit.access_code,
       });
     } catch (err: any) {
-      console.error('[FlutterwaveService] create-and-pay error:', err);
+      console.error('[PaystackService] create-and-pay error:', err);
       return res.status(500).json({ success: false, error: err?.message || 'Failed to initialize order.' });
     }
   });
@@ -1061,18 +1114,19 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         });
       }
 
-      const secretKey = getFlwSecretKey();
+      const secretKey = getPaystackSecretKey();
       if (!secretKey) {
         return res.status(503).json({
           success: false,
           code: 'PAYMENT_GATEWAY_NOT_CONFIGURED',
-          error: `Flutterwave server key (FLW_SECRET_KEY) is not configured yet. Please contact CHIPNG on WhatsApp (${CHIPNG_DISPLAY_PHONE}) with order ${order.order_number}.`,
+          error: `Paystack server key (PAYSTACK_SECRET_KEY) is not configured yet. Please contact CHIPNG on WhatsApp (${CHIPNG_DISPLAY_PHONE}) with order ${order.order_number}.`,
         });
       }
 
       const newTxRef = generateTxRef(order.order_number);
       const nowIso = new Date().toISOString();
       order.tx_ref = newTxRef;
+      order.payment_gateway = 'paystack';
       order.payment_status = 'pending';
       order.updated_at = nowIso;
       order.payment_history = [
@@ -1081,24 +1135,36 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
           tx_ref: newTxRef,
           initiated_at: nowIso,
           status: 'pending',
-          note: 'Customer retry payment attempt',
+          note: 'Customer retry Paystack payment attempt',
         },
       ];
 
       await persistOrder(order, deps);
 
+      if (req.body?.defer_hosted_init) {
+        return res.json({
+          success: true,
+          inline_mode: true,
+          order_number: order.order_number,
+          tx_ref: newTxRef,
+          total_amount_ngn: order.total_amount_ngn,
+          currency: 'NGN',
+          payment_status: 'pending',
+        });
+      }
+
       const redirectBaseUrl = resolvePaymentStatusRedirectUrl(req);
-      const flwInit = await initializeFlutterwaveStandardPayment({
+      const pskInit = await initializePaystackStandardTransaction({
         order,
         txRef: newTxRef,
         redirectBaseUrl,
         secretKey,
       });
 
-      if (!flwInit.ok || !flwInit.payment_link) {
+      if (!pskInit.ok || !pskInit.payment_link) {
         return res.status(502).json({
           success: false,
-          error: flwInit.error || 'Unable to start a new Flutterwave checkout session.',
+          error: pskInit.error || 'Unable to start a new Paystack checkout session.',
         });
       }
 
@@ -1109,7 +1175,8 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         total_amount_ngn: order.total_amount_ngn,
         currency: 'NGN',
         payment_status: 'pending',
-        payment_link: flwInit.payment_link,
+        payment_link: pskInit.payment_link,
+        access_code: pskInit.access_code,
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, error: err?.message || 'Retry payment failed.' });
@@ -1142,17 +1209,17 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
     }
   });
 
-  // 6. Server-side Flutterwave callback verification (GET & POST /api/flutterwave/verify)
-  const handleStandardFlutterwaveVerify = async (req: Request, res: Response) => {
+  // 6. Server-side Paystack callback verification (GET & POST /api/paystack/verify)
+  const handleStandardPaystackVerify = async (req: Request, res: Response) => {
     try {
       const src = req.method === 'GET' ? req.query : { ...req.query, ...(req.body || {}) };
       const orderNumber = String(src.order || src.order_number || '').trim();
       const token = String(src.token || src.access_token || '').trim();
-      const txRef = String(src.tx_ref || '').trim();
+      const reference = String(src.reference || src.trxref || src.tx_ref || '').trim();
       const transactionId = String(src.transaction_id || '').trim();
       const redirectStatus = String(src.status || '').toLowerCase().trim();
 
-      const order = await findOrder({ order_number: orderNumber, tx_ref: txRef }, deps);
+      const order = await findOrder({ order_number: orderNumber, tx_ref: reference }, deps);
       if (!order) {
         return res.status(404).json({
           success: false,
@@ -1166,7 +1233,6 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         return res.status(403).json({ success: false, verified: false, error: 'Invalid order access token.' });
       }
 
-      // Already confirmed idempotently (e.g., webhook arrived before redirect or page reloaded)
       if (order.payment_status === 'successful') {
         return res.json({
           success: true,
@@ -1176,12 +1242,11 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         });
       }
 
-      // Explicit customer cancel from Flutterwave hosted modal with no completed transaction
-      if (redirectStatus === 'cancelled' && !transactionId) {
+      if (redirectStatus === 'cancelled' && !reference) {
         order.payment_status = 'cancelled';
         order.updated_at = new Date().toISOString();
         order.payment_history = (order.payment_history || []).map((h) =>
-          h.tx_ref === (txRef || order.tx_ref) ? { ...h, status: 'cancelled' } : h
+          h.tx_ref === order.tx_ref ? { ...h, status: 'cancelled' } : h
         );
         await persistOrder(order, deps);
         return res.json({
@@ -1193,25 +1258,24 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         });
       }
 
-      const secretKey = getFlwSecretKey();
+      const secretKey = getPaystackSecretKey();
       if (!secretKey) {
         return res.status(503).json({
           success: false,
           verified: false,
           payment_status: 'under_verification',
-          error: 'Payment verification key is not configured on the server. Do not pay twice—contact CHIPNG support with your order number.',
+          error: 'Payment verification key (PAYSTACK_SECRET_KEY) is not configured on the server. Do not pay twice—contact CHIPNG support with your order number.',
           order: sanitizeOrderForClient(order),
         });
       }
 
-      const verifyRes = await verifyTransactionWithFlutterwaveApi({
+      const verifyRes = await verifyTransactionWithPaystackApi({
+        reference: reference || order.tx_ref,
         transactionId: transactionId || null,
-        txRef: txRef || order.tx_ref,
         secretKey,
       });
 
       if (!verifyRes.ok || !verifyRes.data) {
-        // Never mark paid when verification cannot confirm!
         if (redirectStatus === 'cancelled') {
           order.payment_status = 'cancelled';
         } else {
@@ -1228,42 +1292,43 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
           message:
             order.payment_status === 'cancelled'
               ? 'Payment was cancelled.'
-              : 'We are still confirming your payment with Flutterwave. Please wait a moment and re-check or contact support.',
+              : 'We are still confirming your payment with Paystack. Please wait a moment and re-check or contact support.',
           order: sanitizeOrderForClient(order),
         });
       }
 
-      const flwData = verifyRes.data;
-      const flwStatus = String(flwData.status || '').toLowerCase();
-      const flwCurrency = String(flwData.currency || '').toUpperCase();
-      const flwAmount = Number(flwData.amount || 0);
-      const flwTxRef = String(flwData.tx_ref || '');
-      const flwId = flwData.id ? String(flwData.id) : transactionId || null;
+      const pskData = verifyRes.data;
+      const pskStatus = String(pskData.status || '').toLowerCase();
+      const pskCurrency = String(pskData.currency || '').toUpperCase();
+      const pskAmountSubunits = Number(pskData.amount || 0);
+      const pskRef = String(pskData.reference || '');
+      const pskId = pskData.id ? String(pskData.id) : transactionId || null;
 
       const knownTxRefs = new Set([
         order.tx_ref,
         ...(order.payment_history || []).map((h) => h.tx_ref),
       ]);
-      const refMatches = Boolean(flwTxRef && knownTxRefs.has(flwTxRef));
-      const currencyMatches = flwCurrency === 'NGN';
-      const amountMatches = Number.isFinite(flwAmount) && flwAmount >= order.total_amount_ngn;
+      const refMatches = Boolean(pskRef && knownTxRefs.has(pskRef));
+      const currencyMatches = pskCurrency === 'NGN';
+      const expectedSubunits = Math.round(order.total_amount_ngn * 100);
+      const amountMatches = Number.isFinite(pskAmountSubunits) && pskAmountSubunits >= expectedSubunits;
 
       const nowIso = new Date().toISOString();
-      order.flw_transaction_id = flwId;
-      order.flw_ref = flwData.flw_ref ? String(flwData.flw_ref) : order.flw_ref;
-      order.flw_processor_response = String(flwData.processor_response || flwData.status || '');
+      order.flw_transaction_id = pskId;
+      order.flw_ref = pskRef || order.flw_ref;
+      order.flw_processor_response = String(pskData.gateway_response || pskData.status || '');
       order.updated_at = nowIso;
 
-      if ((flwStatus === 'successful' || flwStatus === 'completed') && refMatches && currencyMatches && amountMatches) {
+      if (pskStatus === 'success' && refMatches && currencyMatches && amountMatches) {
         order.payment_status = 'successful';
         order.fulfillment_status = 'paid_awaiting_design_proof';
         order.verified_at = nowIso;
-        order.tx_ref = flwTxRef;
+        order.tx_ref = pskRef;
         order.payment_history = (order.payment_history || []).map((h) =>
-          h.tx_ref === flwTxRef ? { ...h, status: 'successful', flw_transaction_id: flwId } : h
+          h.tx_ref === pskRef ? { ...h, status: 'successful', flw_transaction_id: pskId } : h
         );
         await persistOrder(order, deps);
-        await syncVerifiedOrderToLegacyTablesAndNotify(order, flwTxRef, deps);
+        await syncVerifiedOrderToLegacyTablesAndNotify(order, pskRef, deps);
 
         return res.json({
           success: true,
@@ -1273,33 +1338,33 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         });
       }
 
-      if (flwStatus === 'pending') {
+      if (pskStatus === 'ongoing' || pskStatus === 'pending' || pskStatus === 'queued') {
         order.payment_status = 'under_verification';
         order.payment_history = (order.payment_history || []).map((h) =>
-          h.tx_ref === flwTxRef ? { ...h, status: 'under_verification', flw_transaction_id: flwId } : h
+          h.tx_ref === pskRef ? { ...h, status: 'under_verification', flw_transaction_id: pskId } : h
         );
         await persistOrder(order, deps);
         return res.json({
           success: true,
           verified: false,
           payment_status: 'under_verification',
-          message: 'Your transfer or card authorization is still pending bank confirmation. We will confirm automatically as soon as Flutterwave settles.',
+          message: 'Your transfer or card authorization is still awaiting confirmation. We will update your order as soon as Paystack settles.',
           order: sanitizeOrderForClient(order),
         });
       }
 
-      if (flwStatus === 'cancelled') {
+      if (pskStatus === 'abandoned' || redirectStatus === 'cancelled') {
         order.payment_status = 'cancelled';
       } else {
         order.payment_status = 'failed';
       }
       order.payment_history = (order.payment_history || []).map((h) =>
-        h.tx_ref === (flwTxRef || order.tx_ref)
+        h.tx_ref === (pskRef || order.tx_ref)
           ? {
               ...h,
               status: order.payment_status,
-              flw_transaction_id: flwId,
-              note: !amountMatches ? 'Amount mismatch detected' : !currencyMatches ? 'Currency mismatch' : flwStatus,
+              flw_transaction_id: pskId,
+              note: !amountMatches ? 'Amount mismatch detected' : !currencyMatches ? 'Currency mismatch' : pskStatus,
             }
           : h
       );
@@ -1310,76 +1375,93 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         verified: false,
         payment_status: order.payment_status,
         message:
-          !amountMatches && (flwStatus === 'successful' || flwStatus === 'completed')
+          !amountMatches && pskStatus === 'success'
             ? 'Paid amount did not match the verified order total. Please contact CHIPNG support.'
-            : 'We could not confirm a successful payment for this transaction.',
+            : pskStatus === 'abandoned'
+              ? 'Payment was cancelled before completion. No charge was applied.'
+              : 'We could not confirm a successful payment for this transaction.',
         order: sanitizeOrderForClient(order),
       });
     } catch (err: any) {
-      console.error('[FlutterwaveService] verify error:', err);
+      console.error('[PaystackService] verify error:', err);
       return res.status(500).json({ success: false, verified: false, error: err?.message || 'Verification error.' });
     }
   };
 
-  app.get('/api/flutterwave/verify', handleStandardFlutterwaveVerify);
-  app.post('/api/flutterwave/verify', handleStandardFlutterwaveVerify);
+  app.get('/api/paystack/verify', handleStandardPaystackVerify);
+  app.post('/api/paystack/verify', handleStandardPaystackVerify);
+  // Keep /api/flutterwave/verify alias cleanly delegating to Paystack verify for any transitional callback URLs
+  app.get('/api/flutterwave/verify', handleStandardPaystackVerify);
+  app.post('/api/flutterwave/verify', handleStandardPaystackVerify);
 
-  // 7. Secure Idempotent Flutterwave Webhook (verif-hash signature + independent re-verification)
-  app.post('/api/flutterwave/webhook', async (req: Request, res: Response) => {
+  // 7. Secure Idempotent Paystack Webhook (x-paystack-signature HMAC-SHA512 + independent Paystack API re-verification)
+  app.post('/api/paystack/webhook', async (req: Request, res: Response) => {
     try {
-      const expectedHash = getFlwWebhookHash();
-      if (!expectedHash) {
+      const secretKey = getPaystackSecretKey();
+      if (!secretKey) {
         return res.status(503).json({
           success: false,
-          error: 'FLW_WEBHOOK_HASH is not configured on the server.',
+          error: 'PAYSTACK_SECRET_KEY is not configured on the server.',
         });
       }
 
-      const incomingHash = String(req.headers['verif-hash'] || '').trim();
-      if (!incomingHash || !constantTimeEqual(incomingHash, expectedHash)) {
-        return res.status(401).json({ success: false, error: 'Invalid webhook signature.' });
+      const incomingSig = String(req.headers['x-paystack-signature'] || '').trim();
+      const rawBody = (req as any).rawBody
+        ? Buffer.isBuffer((req as any).rawBody)
+          ? (req as any).rawBody
+          : Buffer.from(String((req as any).rawBody), 'utf8')
+        : Buffer.from(JSON.stringify(req.body || {}), 'utf8');
+
+      const computedHash = crypto
+        .createHmac('sha512', secretKey)
+        .update(rawBody)
+        .digest('hex');
+
+      if (!incomingSig || !constantTimeEqual(incomingSig, computedHash)) {
+        return res.status(401).json({ success: false, error: 'Invalid Paystack webhook signature.' });
       }
 
       const payload = req.body || {};
+      const eventName = String(payload.event || '').toLowerCase();
+      if (eventName && eventName !== 'charge.success') {
+        return res.status(200).json({ received: true, ignored: `Event ${eventName} ignored.` });
+      }
+
       const txData = payload.data || {};
-      const txRef = String(txData.tx_ref || '').trim();
+      const txRef = String(txData.reference || '').trim();
       const txId = txData.id ? String(txData.id) : '';
-      const orderNumber = String(txData.meta?.order_number || payload.meta_data?.order_number || '').trim();
+      const orderNumber = String(txData.metadata?.order_number || '').trim();
 
       if (!txRef && !orderNumber) {
-        return res.status(200).json({ received: true, ignored: 'No order reference in webhook payload.' });
+        return res.status(200).json({ received: true, ignored: 'No reference in webhook payload.' });
       }
 
       const order = await findOrder({ order_number: orderNumber, tx_ref: txRef }, deps);
       if (!order) {
-        // Handle non-nfc_orders purchases (Pro upgrades, digital products, themes, enterprise plans, inline modals)
-        const secretKeyFallback = getFlwSecretKey();
-        if (!secretKeyFallback) {
-          return res.status(200).json({ received: true, ignored: 'Order not found and FLW_SECRET_KEY unavailable.' });
-        }
-
-        const verifyFallback = await verifyTransactionWithFlutterwaveApi({
+        // Non-nfc_orders purchases (Pro upgrades, digital products, themes, enterprise plans, inline modals)
+        const verifyFallback = await verifyTransactionWithPaystackApi({
+          reference: txRef || null,
           transactionId: txId || null,
-          txRef: txRef || null,
-          secretKey: secretKeyFallback,
+          secretKey,
         });
 
         if (!verifyFallback.ok || !verifyFallback.data) {
           return res.status(200).json({ received: true, status: 'verification_deferred' });
         }
 
-        const flwTx = verifyFallback.data;
-        const flwSt = String(flwTx.status || '').toLowerCase();
-        if (flwSt === 'successful' || flwSt === 'completed') {
-          const finalRef = String(flwTx.tx_ref || txRef || txId);
-          const flwCur = String(flwTx.currency || 'NGN').toUpperCase();
-          const flwAmt = Number(flwTx.amount || 0);
-          const flwMeta = (flwTx.meta && typeof flwTx.meta === 'object') ? flwTx.meta : {};
-          const custEmail = String(flwTx.customer?.email || '').trim();
-          const custName = String(flwMeta.name || flwTx.customer?.name || 'Customer').trim();
-          const custPhone = String(flwMeta.phone || flwTx.customer?.phone_number || '').trim();
+        const pskTx = verifyFallback.data;
+        const pskSt = String(pskTx.status || '').toLowerCase();
+        if (pskSt === 'success') {
+          const finalRef = String(pskTx.reference || txRef || txId);
+          const pskCur = String(pskTx.currency || 'NGN').toUpperCase();
+          const pskAmt = Number(pskTx.amount || 0) / 100;
+          const pskMeta = (pskTx.metadata && typeof pskTx.metadata === 'object') ? pskTx.metadata : {};
+          const custEmail = String(pskTx.customer?.email || '').trim();
+          const firstLast = [pskTx.customer?.first_name, pskTx.customer?.last_name].filter(Boolean).join(' ').trim();
+          const custName = String(pskMeta.name || firstLast || 'Customer').trim();
+          const custPhone = String(pskMeta.phone || pskTx.customer?.phone || '').trim();
           const itemTitle = String(
-            flwMeta.item_name || flwMeta.card_tier || flwMeta.product_name || flwTx.narration || 'CHIPNG Purchase'
+            pskMeta.item_name || pskMeta.card_tier || pskMeta.product_name || 'CHIPNG Purchase'
           ).trim();
           const inferredType = finalRef.startsWith('PROD-')
             ? 'Digital Product'
@@ -1387,7 +1469,7 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
               ? 'Enterprise Plan'
               : finalRef.startsWith('PRO_') || itemTitle.toLowerCase().includes('pro')
                 ? 'CHIP NG Pro Subscription'
-                : 'Inline Checkout Purchase';
+                : 'Inline Paystack Purchase';
 
           try {
             const sb = deps.getAdminSupabase ? deps.getAdminSupabase() : deps.getSupabase();
@@ -1396,9 +1478,15 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
               await sb.from('purchases').insert([
                 {
                   buyer_email: custEmail || custName,
-                  amount: flwCur === 'NGN' ? Math.round(flwAmt) : Math.round(Number(flwMeta.base_ngn_total || flwMeta.base_ngn_price || flwAmt)),
+                  amount:
+                    pskCur === 'NGN'
+                      ? Math.round(pskAmt)
+                      : Math.round(Number(pskMeta.base_ngn_total || pskMeta.base_ngn_price || pskAmt)),
                   platform_fee: 0,
-                  net_earnings: flwCur === 'NGN' ? Math.round(flwAmt) : Math.round(Number(flwMeta.base_ngn_total || flwMeta.base_ngn_price || flwAmt)),
+                  net_earnings:
+                    pskCur === 'NGN'
+                      ? Math.round(pskAmt)
+                      : Math.round(Number(pskMeta.base_ngn_total || pskMeta.base_ngn_price || pskAmt)),
                   reference: finalRef,
                   status: 'completed',
                   purchase_type: inferredType.toLowerCase().replace(/\s+/g, '_'),
@@ -1410,41 +1498,35 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
           await sendOwnerPurchaseNotification(
             {
               txRef: finalRef,
-              transactionId: flwTx.id ? String(flwTx.id) : txId || null,
+              transactionId: pskTx.id ? String(pskTx.id) : txId || null,
               purchaseType: inferredType,
               productName: itemTitle,
-              amount: flwAmt,
-              currency: flwCur,
-              amountNgn: Number(flwMeta.base_ngn_total || flwMeta.base_ngn_price || 0) || undefined,
+              amount: pskAmt,
+              currency: pskCur,
+              amountNgn: Number(pskMeta.base_ngn_total || pskMeta.base_ngn_price || 0) || undefined,
               customerName: custName,
               customerEmail: custEmail,
               customerPhone: custPhone,
-              deliveryState: String(flwMeta.delivery_country || flwMeta.delivery_state || '').trim() || undefined,
-              deliveryAddress: String(flwMeta.delivery_address || '').trim() || undefined,
-              source: 'Flutterwave Webhook (Verified)',
+              deliveryState: String(pskMeta.delivery_country || pskMeta.delivery_state || '').trim() || undefined,
+              deliveryAddress: String(pskMeta.delivery_address || '').trim() || undefined,
+              source: 'Paystack Webhook (Verified)',
             },
             deps
           );
           return res.status(200).json({ received: true, status: 'successful', reference: finalRef });
         }
 
-        return res.status(200).json({ received: true, status: flwSt || 'ignored' });
+        return res.status(200).json({ received: true, status: pskSt || 'ignored' });
       }
 
-      // Already verified — idempotent no-op
       if (order.payment_status === 'successful') {
         return res.status(200).json({ received: true, idempotent: true, status: 'successful' });
       }
 
-      const secretKey = getFlwSecretKey();
-      if (!secretKey) {
-        return res.status(503).json({ success: false, error: 'FLW_SECRET_KEY not configured for webhook verification.' });
-      }
-
-      // Independently re-verify with Flutterwave API (never trust raw webhook payload alone)
-      const verifyRes = await verifyTransactionWithFlutterwaveApi({
+      // Independently re-verify with Paystack API (never trust raw webhook payload alone)
+      const verifyRes = await verifyTransactionWithPaystackApi({
+        reference: txRef || order.tx_ref,
         transactionId: txId || null,
-        txRef: txRef || order.tx_ref,
         secretKey,
       });
 
@@ -1452,40 +1534,41 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         return res.status(200).json({ received: true, status: 'verification_deferred' });
       }
 
-      const flwData = verifyRes.data;
-      const flwStatus = String(flwData.status || '').toLowerCase();
-      const flwCurrency = String(flwData.currency || '').toUpperCase();
-      const flwAmount = Number(flwData.amount || 0);
-      const flwTxRef = String(flwData.tx_ref || txRef || order.tx_ref);
+      const pskData = verifyRes.data;
+      const pskStatus = String(pskData.status || '').toLowerCase();
+      const pskCurrency = String(pskData.currency || '').toUpperCase();
+      const pskAmountSubunits = Number(pskData.amount || 0);
+      const pskRef = String(pskData.reference || txRef || order.tx_ref);
       const knownTxRefs = new Set([order.tx_ref, ...(order.payment_history || []).map((h) => h.tx_ref)]);
+      const expectedSubunits = Math.round(order.total_amount_ngn * 100);
 
       const nowIso = new Date().toISOString();
-      order.flw_transaction_id = flwData.id ? String(flwData.id) : txId || order.flw_transaction_id;
-      order.flw_ref = flwData.flw_ref ? String(flwData.flw_ref) : order.flw_ref;
-      order.flw_processor_response = String(flwData.processor_response || flwStatus);
+      order.flw_transaction_id = pskData.id ? String(pskData.id) : txId || order.flw_transaction_id;
+      order.flw_ref = pskRef || order.flw_ref;
+      order.flw_processor_response = String(pskData.gateway_response || pskStatus);
       order.updated_at = nowIso;
 
       if (
-        (flwStatus === 'successful' || flwStatus === 'completed') &&
-        knownTxRefs.has(flwTxRef) &&
-        flwCurrency === 'NGN' &&
-        flwAmount >= order.total_amount_ngn
+        pskStatus === 'success' &&
+        knownTxRefs.has(pskRef) &&
+        pskCurrency === 'NGN' &&
+        pskAmountSubunits >= expectedSubunits
       ) {
         order.payment_status = 'successful';
         order.fulfillment_status = 'paid_awaiting_design_proof';
         order.verified_at = nowIso;
-        order.tx_ref = flwTxRef;
+        order.tx_ref = pskRef;
         order.payment_history = (order.payment_history || []).map((h) =>
-          h.tx_ref === flwTxRef ? { ...h, status: 'successful', flw_transaction_id: order.flw_transaction_id } : h
+          h.tx_ref === pskRef ? { ...h, status: 'successful', flw_transaction_id: order.flw_transaction_id } : h
         );
         await persistOrder(order, deps);
-        await syncVerifiedOrderToLegacyTablesAndNotify(order, flwTxRef, deps);
+        await syncVerifiedOrderToLegacyTablesAndNotify(order, pskRef, deps);
         return res.status(200).json({ received: true, status: 'successful', order_number: order.order_number });
       }
 
-      if (flwStatus === 'pending') {
+      if (pskStatus === 'ongoing' || pskStatus === 'pending') {
         order.payment_status = 'under_verification';
-      } else if (flwStatus === 'cancelled') {
+      } else if (pskStatus === 'abandoned') {
         order.payment_status = 'cancelled';
       } else {
         order.payment_status = 'failed';
@@ -1493,31 +1576,29 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
       await persistOrder(order, deps);
       return res.status(200).json({ received: true, status: order.payment_status, order_number: order.order_number });
     } catch (err: any) {
-      console.error('[FlutterwaveService] webhook error:', err);
+      console.error('[PaystackService] webhook error:', err);
       return res.status(500).json({ success: false, error: 'Webhook processing error.' });
     }
   });
 
-  // 8. Hardened legacy inline verification routes (for homepage/corporate modals — NO hardcoded secrets, NO fake verification!)
-  const handleLegacyInlineVerify = async (req: Request, res: Response) => {
+  // 8. Inline Paystack transaction verification & recording route (homepage / corporate / modals)
+  const handleInlinePaystackVerify = async (req: Request, res: Response) => {
     try {
       const reference = String(req.params.reference || req.params.tx_ref || req.params.id || '').trim();
       if (!reference) {
         return res.status(400).json({ success: false, verified: false, error: 'Missing transaction reference.' });
       }
-      const secretKey = getFlwSecretKey();
+      const secretKey = getPaystackSecretKey();
       if (!secretKey) {
         return res.status(503).json({
           success: false,
           verified: false,
-          error: 'Flutterwave server verification key (FLW_SECRET_KEY) is not configured.',
+          error: 'Paystack server verification key (PAYSTACK_SECRET_KEY) is not configured.',
         });
       }
 
-      const isNumericId = /^\d+$/.test(reference);
-      const verifyRes = await verifyTransactionWithFlutterwaveApi({
-        transactionId: isNumericId ? reference : null,
-        txRef: isNumericId ? null : reference,
+      const verifyRes = await verifyTransactionWithPaystackApi({
+        reference,
         secretKey,
       });
 
@@ -1525,31 +1606,33 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         return res.status(400).json({
           success: false,
           verified: false,
-          error: verifyRes.error || 'Could not verify transaction with Flutterwave.',
+          error: verifyRes.error || 'Could not verify transaction with Paystack.',
         });
       }
 
-      const flwData = verifyRes.data;
-      const flwStatus = String(flwData.status || '').toLowerCase();
-      if (flwStatus !== 'successful' && flwStatus !== 'completed') {
+      const pskData = verifyRes.data;
+      const pskStatus = String(pskData.status || '').toLowerCase();
+      if (pskStatus !== 'success') {
         return res.status(400).json({
           success: false,
           verified: false,
-          payment_status: flwStatus === 'pending' ? 'under_verification' : flwStatus,
-          error: `Transaction status is "${flwStatus}" and has not settled.`,
+          payment_status: pskStatus === 'ongoing' || pskStatus === 'pending' ? 'under_verification' : pskStatus,
+          error: `Transaction status is "${pskStatus}" and has not settled.`,
         });
       }
 
       const orderPayload = req.body || {};
-      const paidCurrency = String(flwData.currency || orderPayload.currency || 'NGN').toUpperCase();
-      const paidAmount = Number(flwData.amount || 0);
+      const paidCurrency = String(pskData.currency || orderPayload.currency || 'NGN').toUpperCase();
+      const paidAmount = Number(pskData.amount || 0) / 100;
+      const pskMeta = (pskData.metadata && typeof pskData.metadata === 'object') ? pskData.metadata : {};
       const amountInNaira =
-        paidCurrency === 'NGN' ? Math.round(paidAmount) : Math.round(Number(orderPayload.amount_ngn || paidAmount));
-      const email = String(flwData.customer?.email || orderPayload.email || '').trim();
-      const name = String(flwData.meta?.name || flwData.customer?.name || orderPayload.name || 'Customer').trim();
-      const cardType = String(flwData.meta?.card_tier || orderPayload.card_type || 'CHIPNG Smart NFC Card').trim();
-      const phone = String(flwData.meta?.phone || flwData.customer?.phone_number || orderPayload.phone || '').trim();
-      const txRefFinal = String(flwData.tx_ref || reference);
+        paidCurrency === 'NGN' ? Math.round(paidAmount) : Math.round(Number(orderPayload.amount_ngn || pskMeta.base_ngn_total || paidAmount));
+      const email = String(pskData.customer?.email || orderPayload.email || '').trim();
+      const firstLast = [pskData.customer?.first_name, pskData.customer?.last_name].filter(Boolean).join(' ').trim();
+      const name = String(pskMeta.name || firstLast || orderPayload.name || 'Customer').trim();
+      const cardType = String(pskMeta.card_tier || orderPayload.card_type || 'CHIPNG Smart NFC Card').trim();
+      const phone = String(pskMeta.phone || pskData.customer?.phone || orderPayload.phone || '').trim();
+      const txRefFinal = String(pskData.reference || reference);
 
       // Idempotent record sync
       if (deps.db) {
@@ -1587,25 +1670,25 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
       await sendOwnerPurchaseNotification(
         {
           txRef: txRefFinal,
-          transactionId: flwData.id ? String(flwData.id) : null,
-          purchaseType: String(orderPayload.purchase_type || flwData.meta?.purchase_type || 'NFC Smart Card / Store Purchase'),
+          transactionId: pskData.id ? String(pskData.id) : null,
+          purchaseType: String(orderPayload.purchase_type || pskMeta.purchase_type || 'NFC Smart Card / Store Purchase'),
           productName: cardType,
-          quantity: Number(orderPayload.quantity || flwData.meta?.quantity || 1) || 1,
+          quantity: Number(orderPayload.quantity || pskMeta.quantity || 1) || 1,
           amount: paidAmount,
           currency: paidCurrency,
           amountNgn: amountInNaira,
           customerName: name,
           customerEmail: email,
           customerPhone: phone,
-          deliveryState: String(orderPayload.delivery_state || orderPayload.country || flwData.meta?.delivery_country || '').trim() || undefined,
-          deliveryAddress: String(orderPayload.delivery_address || flwData.meta?.delivery_address || '').trim() || undefined,
-          preferredCardName: String(orderPayload.preferred_card_name || flwData.meta?.preferred_card_name || '').trim() || undefined,
+          deliveryState: String(orderPayload.delivery_state || orderPayload.country || pskMeta.delivery_country || '').trim() || undefined,
+          deliveryAddress: String(orderPayload.delivery_address || pskMeta.delivery_address || '').trim() || undefined,
+          preferredCardName: String(orderPayload.preferred_card_name || pskMeta.preferred_card_name || '').trim() || undefined,
           notes: String(orderPayload.notes || orderPayload.design_notes || '').trim() || undefined,
-          source: 'Inline Checkout Verify',
+          source: 'Paystack Checkout Verify',
         },
         deps
       ).catch((alertErr) => {
-        console.warn('[FlutterwaveService] Inline owner alert note:', alertErr);
+        console.warn('[PaystackService] Inline owner alert note:', alertErr);
       });
 
       return res.json({
@@ -1614,38 +1697,40 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         reference: txRefFinal,
         amount: paidAmount,
         currency: paidCurrency,
-        message: 'Payment confirmed and verified with Flutterwave.',
+        message: 'Payment confirmed and verified with Paystack.',
       });
     } catch (err: any) {
       return res.status(500).json({ success: false, verified: false, error: err?.message || 'Verification failed.' });
     }
   };
 
-  app.post('/api/flutterwave/verify/:id', handleLegacyInlineVerify);
-  app.post('/api/flutterwave/verify-ref/:tx_ref', handleLegacyInlineVerify);
+  app.post('/api/paystack/verify/:reference', handleInlinePaystackVerify);
+  app.post('/api/paystack/verify-ref/:reference', handleInlinePaystackVerify);
+  // Keep transitional alias for cached clients
+  app.post('/api/flutterwave/verify-ref/:tx_ref', handleInlinePaystackVerify);
 
-  // 8b. Universal Server-Verified Purchase Owner Alert Endpoint (called automatically on all inline Flutterwave completions)
+  // 8b. Universal Server-Verified Purchase Owner Alert Endpoint (called automatically on all Paystack completions)
   app.post('/api/purchases/notify-verified', async (req: Request, res: Response) => {
     try {
       const body = req.body || {};
+      const reference = String(body.reference || body.trxref || body.tx_ref || '').trim();
       const txId = body.transaction_id ? String(body.transaction_id).trim() : '';
-      const txRef = body.tx_ref ? String(body.tx_ref).trim() : '';
 
-      if (!txId && !txRef) {
-        return res.status(400).json({ success: false, error: 'Missing transaction_id or tx_ref.' });
+      if (!reference && !txId) {
+        return res.status(400).json({ success: false, error: 'Missing Paystack reference or transaction_id.' });
       }
 
-      const secretKey = getFlwSecretKey();
+      const secretKey = getPaystackSecretKey();
       if (!secretKey) {
         return res.status(503).json({
           success: false,
-          error: 'Flutterwave server verification key (FLW_SECRET_KEY) is not configured.',
+          error: 'Paystack server verification key (PAYSTACK_SECRET_KEY) is not configured.',
         });
       }
 
-      const verifyRes = await verifyTransactionWithFlutterwaveApi({
-        transactionId: txId && /^\d+$/.test(txId) ? txId : null,
-        txRef: txRef || null,
+      const verifyRes = await verifyTransactionWithPaystackApi({
+        reference: reference || null,
+        transactionId: txId || null,
         secretKey,
       });
 
@@ -1653,36 +1738,48 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         return res.status(400).json({
           success: false,
           verified: false,
-          error: verifyRes.error || 'Could not verify purchase with Flutterwave.',
+          error: verifyRes.error || 'Could not verify purchase with Paystack.',
         });
       }
 
-      const flwData = verifyRes.data;
-      const flwStatus = String(flwData.status || '').toLowerCase();
-      if (flwStatus !== 'successful' && flwStatus !== 'completed') {
+      const pskData = verifyRes.data;
+      const pskStatus = String(pskData.status || '').toLowerCase();
+      if (pskStatus !== 'success') {
         return res.status(400).json({
           success: false,
           verified: false,
-          error: `Transaction status "${flwStatus}" is not settled.`,
+          error: `Transaction status "${pskStatus}" is not settled.`,
         });
       }
 
-      const finalRef = String(flwData.tx_ref || txRef || txId);
-      const paidCurrency = String(flwData.currency || body.currency || 'NGN').toUpperCase();
-      const paidAmount = Number(flwData.amount || 0);
-      const flwMeta = (flwData.meta && typeof flwData.meta === 'object') ? flwData.meta : {};
+      const finalRef = String(pskData.reference || reference || txId);
+      const paidCurrency = String(pskData.currency || body.currency || 'NGN').toUpperCase();
+      const paidAmount = Number(pskData.amount || 0) / 100;
+      const pskMeta = (pskData.metadata && typeof pskData.metadata === 'object') ? pskData.metadata : {};
       const reqMeta = (body.meta && typeof body.meta === 'object') ? body.meta : {};
       const amountNgn =
         paidCurrency === 'NGN'
           ? Math.round(paidAmount)
-          : Math.round(Number(reqMeta.base_ngn_total || reqMeta.base_ngn_price || flwMeta.base_ngn_total || flwMeta.base_ngn_price || body.amount_ngn || paidAmount));
+          : Math.round(
+              Number(
+                reqMeta.base_ngn_total ||
+                  reqMeta.base_ngn_price ||
+                  pskMeta.base_ngn_total ||
+                  pskMeta.base_ngn_price ||
+                  body.amount_ngn ||
+                  paidAmount
+              )
+            );
 
-      const customerName = String(flwData.customer?.name || body.customer_name || flwMeta.name || 'Customer').trim().slice(0, 140);
-      const customerEmail = String(flwData.customer?.email || body.customer_email || '').trim().slice(0, 180);
-      const customerPhone = String(flwData.customer?.phone_number || body.customer_phone || flwMeta.phone || '').trim().slice(0, 60);
+      const firstLast = [pskData.customer?.first_name, pskData.customer?.last_name].filter(Boolean).join(' ').trim();
+      const customerName = String(firstLast || body.customer_name || pskMeta.name || 'Customer').trim().slice(0, 140);
+      const customerEmail = String(pskData.customer?.email || body.customer_email || '').trim().slice(0, 180);
+      const customerPhone = String(pskData.customer?.phone || body.customer_phone || pskMeta.phone || '').trim().slice(0, 60);
       const productName = String(
-        body.item_name || flwMeta.card_tier || flwMeta.product_name || body.description || 'CHIPNG Purchase'
-      ).trim().slice(0, 180);
+        body.item_name || pskMeta.card_tier || pskMeta.product_name || body.description || 'CHIPNG Purchase'
+      )
+        .trim()
+        .slice(0, 180);
 
       const lowerTitle = productName.toLowerCase();
       const purchaseType = String(
@@ -1724,21 +1821,21 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
       const alertRes = await sendOwnerPurchaseNotification(
         {
           txRef: finalRef,
-          transactionId: flwData.id ? String(flwData.id) : txId || null,
+          transactionId: pskData.id ? String(pskData.id) : txId || null,
           purchaseType,
           productName,
-          quantity: Number(reqMeta.quantity || flwMeta.quantity || 1) || 1,
+          quantity: Number(reqMeta.quantity || pskMeta.quantity || 1) || 1,
           amount: paidAmount,
           currency: paidCurrency,
           amountNgn,
           customerName,
           customerEmail,
           customerPhone,
-          deliveryState: String(reqMeta.delivery_country || reqMeta.delivery_state || flwMeta.delivery_country || '').trim() || undefined,
-          deliveryAddress: String(reqMeta.delivery_address || flwMeta.delivery_address || '').trim() || undefined,
-          preferredCardName: String(reqMeta.preferred_card_name || flwMeta.preferred_card_name || '').trim() || undefined,
+          deliveryState: String(reqMeta.delivery_country || reqMeta.delivery_state || pskMeta.delivery_country || '').trim() || undefined,
+          deliveryAddress: String(reqMeta.delivery_address || pskMeta.delivery_address || '').trim() || undefined,
+          preferredCardName: String(reqMeta.preferred_card_name || pskMeta.preferred_card_name || '').trim() || undefined,
           notes: String(body.description || '').trim() || undefined,
-          source: 'Inline Flutterwave Checkout (Verified)',
+          source: 'Inline Paystack Checkout (Verified)',
         },
         deps
       );
@@ -1758,7 +1855,7 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
     }
   });
 
-  // 9. Consent-gated incomplete checkout save & opt-out (Phase 6 abandoned checkout recovery)
+  // 9. Consent-gated incomplete checkout save & opt-out
   app.post('/api/funnel/save-incomplete', async (req: Request, res: Response) => {
     try {
       const body = req.body || {};
@@ -1815,7 +1912,7 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
           await sb.from('card_funnel_leads').insert([record]);
         }
       } catch {
-        // Non-blocking if migration hasn't run yet
+        // Non-blocking
       }
 
       return res.json({ success: true, saved: true });
@@ -1844,7 +1941,7 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
     }
   });
 
-  // 10. Unified Admin Sales & Orders feed (works on BOTH Vercel & local Node, preserving historical records)
+  // 10. Unified Admin Sales & Orders feed (preserves historical Flutterwave/legacy + new Paystack records)
   app.get('/api/sales', async (req: Request, res: Response) => {
     try {
       const recordsByRef = new Map<string, any>();
@@ -1872,7 +1969,7 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
               payment_reference: ref,
               payment_status: o.payment_status || 'pending',
               fulfillment_status: o.fulfillment_status || 'awaiting_payment',
-              payment_gateway: o.payment_gateway || 'flutterwave',
+              payment_gateway: o.payment_gateway || 'paystack',
               delivery_state: o.delivery_state || '',
               delivery_address: o.delivery_address || '',
               logo_url: o.logo_url || null,
@@ -1902,7 +1999,7 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
                 payment_reference: ref,
                 payment_status: o.payment_status || 'pending',
                 fulfillment_status: o.fulfillment_status || 'awaiting_payment',
-                payment_gateway: o.payment_gateway || 'flutterwave',
+                payment_gateway: o.payment_gateway || 'paystack',
                 delivery_state: o.delivery_state || '',
                 delivery_address: o.delivery_address || '',
                 logo_url: o.logo_url || null,
@@ -1928,7 +2025,11 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
                 payment_reference: ref,
                 payment_status: 'successful',
                 fulfillment_status: 'confirmed',
-                payment_gateway: ref.toLowerCase().includes('flw') || ref.startsWith('CHIP-') ? 'flutterwave' : 'historical',
+                payment_gateway: ref.toLowerCase().includes('psk') || ref.startsWith('CHIP-')
+                  ? 'paystack'
+                  : ref.toLowerCase().includes('flw')
+                    ? 'flutterwave'
+                    : 'historical',
                 created_at: s.created_at,
               });
             }
@@ -1936,7 +2037,7 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
         } catch {}
       }
 
-      // C. Pull historical Supabase `purchases` for NFC cards only (excludes verifications, themes & digital products)
+      // C. Pull historical Supabase `purchases` for NFC cards only
       try {
         const sb = deps.getAdminSupabase ? deps.getAdminSupabase(req) : deps.getSupabase();
         const { data: purchases } = await sb
@@ -1960,7 +2061,11 @@ export function registerFlutterwaveOrderRoutes(app: Express, deps: FlutterwaveSe
                 payment_reference: ref,
                 payment_status: p.status === 'completed' ? 'successful' : p.status || 'successful',
                 fulfillment_status: 'confirmed',
-                payment_gateway: ref.startsWith('CHIP-') || ref.toLowerCase().includes('flw') ? 'flutterwave' : 'historical',
+                payment_gateway: ref.startsWith('CHIP-') || ref.toLowerCase().includes('psk')
+                  ? 'paystack'
+                  : ref.toLowerCase().includes('flw')
+                    ? 'flutterwave'
+                    : 'historical',
                 created_at: p.created_at,
               });
             }

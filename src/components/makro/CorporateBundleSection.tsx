@@ -22,7 +22,7 @@ import {
   Star
 } from 'lucide-react';
 import { ViewState } from '../../App';
-import { openFlutterwavePayment } from '../../utils/flutterwaveClient';
+import { openPaystackPayment } from '../../utils/paystackClient';
 import { toast } from '../Toast';
 import BrandLogo from '../BrandLogo';
 import InternationalPhoneInput from '../InternationalPhoneInput';
@@ -87,7 +87,7 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
       : `${internationalCity || 'Worldwide'}, ${deliveryCountryObj.name}`;
 
     setIsPaying(true);
-    openFlutterwavePayment({
+    openPaystackPayment({
       amount: checkout.checkoutAmount,
       currency: checkout.checkoutCurrency,
       title: 'CHIP NG Corporate Bundle (10 PVC + 1 Free CEO Metal)',
@@ -108,8 +108,8 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
         baseNgnTotal: BUNDLE_PRICE,
       },
       onSuccess: async (res) => {
-        const refString = res?.tx_ref || res?.transaction_id || `CORP-${Date.now()}`;
-        await fetch(`/api/flutterwave/verify-ref/${encodeURIComponent(refString)}`, {
+        const refString = res?.reference || res?.trxref || res?.tx_ref || res?.transaction_id || `CORP-${Date.now()}`;
+        await fetch(`/api/paystack/verify-ref/${encodeURIComponent(refString)}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -127,7 +127,7 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
         }).catch(() => {});
         setIsPaying(false);
         setIsCheckoutOpen(false);
-        toast.success(`Payment verified! Reference: ${res.transaction_id || res.tx_ref}. Our executive onboarding concierge will reach out via WhatsApp immediately.`);
+        toast.success(`Payment verified! Reference: ${refString}. Our executive onboarding concierge will reach out via WhatsApp immediately.`);
       },
       onClose: () => {
         setIsPaying(false);

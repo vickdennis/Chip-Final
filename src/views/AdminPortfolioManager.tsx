@@ -97,7 +97,7 @@ export const AdminPortfolioManager: React.FC = () => {
     about_image_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?q=80&w=800&auto=format&fit=crop',
     skills_frontend: 'TypeScript / React / Next.js / Tailwind CSS / Vue / React Native / Redux Toolkit / Framer Motion / Puppeteer',
     skills_styles: 'Tailwind CSS / SCSS / PostCSS / CSS Modules / Headless UI',
-    skills_backend: 'Node.js / Express / TypeScript / PostgreSQL / SQLite / Supabase / Redis / Kafka / REST & GraphQL / Flutterwave API',
+    skills_backend: 'Node.js / Express / TypeScript / PostgreSQL / SQLite / Supabase / Redis / Kafka / REST & GraphQL / Paystack API',
     skills_devops: 'Docker / Linux / Vercel / Google Cloud Run / CI/CD / Git / Nginx / Cloudflare',
     social_github: 'https://github.com/vickdennis',
     social_linkedin: 'https://linkedin.com/company/chipng',
@@ -1133,7 +1133,7 @@ export const AdminPortfolioManager: React.FC = () => {
                   type="text"
                   value={editingProject.technologies || ''}
                   onChange={(e) => setEditingProject({ ...editingProject, technologies: e.target.value })}
-                  placeholder="Next.js, TypeScript, NFC NTAG216, Tailwind CSS, Flutterwave"
+                  placeholder="Next.js, TypeScript, NFC NTAG216, Tailwind CSS, Paystack"
                   className="w-full px-4 py-2.5 rounded-xl border border-neutral-200 dark:border-white/10 bg-neutral-50 dark:bg-[#1c1f28] text-xs font-mono outline-none"
                 />
               </div>

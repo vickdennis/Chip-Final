@@ -390,7 +390,7 @@ ${c.faqs.map((f) => `  - Q: ${f.question}\n    A: ${f.answer}`).join('\n')}`
 - **How much is an NFC business card in Nigeria?** At CHIP NG, an NFC Smart White PVC Card starts at ₦30,000, NFC Smart Black PVC Card is ₦35,000, an NFC Smart Metal Card is ₦50,000, and a Custom Designed Metal Card is ₦80,000–₦100,000. Corporate teams can buy 10 PVC cards + 1 Free CEO Metal Card for ₦300,000.
 - **Do recipients need to install an app?** No. Tapping a CHIP NG card against any iPhone (iOS 13+) or NFC-enabled Android smartphone opens the digital profile directly in their web browser in under 10ms, where they can save a 1-tap vCard (.vcf) contact directly to their phone address book.
 - **Is there a monthly subscription fee?** No subscription is required. Every physical card includes lifetime cloud profile hosting for links, bio, social channels, lead capture, and instant contact exchange. Pro features are optional.
-- **Can international customers order?** Yes. CHIP NG automatically converts product pricing into local currencies (USD, GBP, EUR, CAD, GHS, KES, ZAR, NGN) and supports international checkout via Flutterwave.
+- **Can international customers order?** Yes. CHIP NG automatically converts product pricing into local currencies (USD, GBP, EUR, CAD, GHS, KES, ZAR, NGN) and supports international checkout via Paystack.
 
 ## Detailed Regional & Vertical Solutions
 ${commercialDetails}

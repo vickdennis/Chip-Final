@@ -2,7 +2,7 @@ import React from 'react';
 
 export const MakroMarquee: React.FC = () => {
   const brands = [
-    { name: 'Flutterwave', symbol: 'FLUTTERWAVE' },
+    { name: 'Paystack', symbol: 'PAYSTACK' },
     { name: 'OPay', symbol: 'OPAY' },
     { name: 'Techstars', symbol: 'TECHSTARS' },
     { name: 'PiggyVest', symbol: 'PIGGYVEST' },

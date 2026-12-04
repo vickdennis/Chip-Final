@@ -9,7 +9,7 @@ import {
   formatCurrencyAmount,
   getCurrencyConfig,
   getCurrencyForCountry,
-  getFlutterwaveCheckoutDetails,
+  getPaystackCheckoutDetails,
   guessCountryFromBrowser,
 } from '../utils/currency';
 
@@ -52,7 +52,7 @@ const defaultCurrencyValue: CurrencyContextValue = {
   isManualOverride: false,
   convertNgn: (ngn: number) => ngn,
   formatNgn: (ngn: number, opts?: { compact?: boolean }) => formatCurrencyAmount(ngn, 'NGN', opts),
-  getCheckout: (ngn: number) => getFlutterwaveCheckoutDetails(ngn, 'NGN', FALLBACK_RATES_FROM_NGN),
+  getCheckout: (ngn: number) => getPaystackCheckoutDetails(ngn, 'NGN', FALLBACK_RATES_FROM_NGN),
   setManualCurrency: () => {},
   resetToAutoDetected: () => {},
   popularCurrencies: POPULAR_CURRENCY_CODES.map((c) => CURRENCIES[c]).filter(Boolean),
@@ -173,7 +173,7 @@ export const CurrencyProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   );
 
   const getCheckout = useCallback(
-    (ngnAmount: number) => getFlutterwaveCheckoutDetails(ngnAmount, currency, rates),
+    (ngnAmount: number) => getPaystackCheckoutDetails(ngnAmount, currency, rates),
     [currency, rates]
   );
 
