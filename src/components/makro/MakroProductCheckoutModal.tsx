@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   X, 
   Check, 
@@ -64,17 +65,29 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
   product,
   onNavigate,
 }) => {
-  // Determine default finish based on product
-  const isMetal = product.name.toLowerCase().includes('metal');
-  const isDebit = product.name.toLowerCase().includes('debit');
-  const isWhite = product.name.toLowerCase().includes('white');
+  const lowerName = product.name.toLowerCase();
+  const isTag =
+    lowerName.includes('tag') ||
+    lowerName.includes('disc') ||
+    lowerName.includes('fob') ||
+    lowerName.includes('sticker');
+  const isGoogleReviewCard =
+    lowerName.includes('google review') ||
+    lowerName.includes('review card') ||
+    (lowerName.includes('google') && lowerName.includes('review'));
+  const hideLiveVisualizer = isTag || isGoogleReviewCard;
 
-  const defaultFinish = isDebit 
-    ? 'gold' 
-    : isMetal 
-    ? 'obsidian' 
-    : isWhite 
-    ? 'white' 
+  // Determine default finish based on product
+  const isMetal = lowerName.includes('metal');
+  const isDebit = lowerName.includes('debit');
+  const isWhite = lowerName.includes('white');
+
+  const defaultFinish = isDebit
+    ? 'gold'
+    : isMetal
+    ? 'obsidian'
+    : isWhite
+    ? 'white'
     : 'black';
 
   const [selectedFinish, setSelectedFinish] = useState<'obsidian' | 'black' | 'white' | 'gold'>(defaultFinish);
@@ -122,9 +135,11 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
 
   // Price calculations supporting all homepage products (stored canonically in NGN)
   const getProductBasePrice = () => {
-    const isTag = product.name.toLowerCase().includes('tag') || product.name.toLowerCase().includes('disc');
     if (isTag) {
       return Number(product.price || 8000);
+    }
+    if (isGoogleReviewCard) {
+      return Number(product.price || 30000);
     }
     if (isMetal || isDebit) {
       return Number(product.price || (isDebit ? 100000 : 50000));
@@ -132,8 +147,31 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
     // PVC card finish based
     if (selectedFinish === 'black') return 35000;
     if (selectedFinish === 'white') return 30000;
-    return product.name.toLowerCase().includes('black') ? 35000 : 30000;
+    return lowerName.includes('black') ? 35000 : 30000;
   };
+
+  const resolvedProductLabel = hideLiveVisualizer
+    ? product.name
+    : isMetal || isDebit
+    ? `${product.name} (${selectedFinish === 'gold' ? '24K Gold' : 'Matte Obsidian'})`
+    : selectedFinish === 'black'
+    ? 'Black PVC Card (Custom UV Print)'
+    : 'White PVC Card (Custom Print)';
+
+  const getPrimaryProductImage = (): string | null => {
+    if (!product.image_url) return null;
+    try {
+      const parsed = JSON.parse(product.image_url);
+      if (Array.isArray(parsed) && parsed.length > 0 && typeof parsed[0] === 'string') {
+        return parsed[0];
+      }
+      if (typeof parsed === 'string' && parsed) return parsed;
+    } catch {
+      return product.image_url;
+    }
+    return null;
+  };
+  const primaryProductImage = getPrimaryProductImage();
 
   const basePrice = getProductBasePrice();
   const phoneTagPrice = includePhoneTag ? 7500 : 0;
@@ -232,7 +270,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
           name: customerName || engravedName,
           email: email.trim(),
           phone: whatsapp,
-          card_type: isMetal || isDebit ? `${product.name} (${selectedFinish === 'gold' ? '24K Gold' : 'Matte Obsidian'})` : (selectedFinish === 'black' ? 'Black PVC Card (Custom UV Print)' : 'White PVC Card (Custom Print)'),
+          card_type: resolvedProductLabel,
           amount: checkout.checkoutAmount,
           paid_amount: checkout.checkoutAmount,
           currency: checkout.checkoutCurrency,
@@ -296,8 +334,9 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
         title: `CHIP NG — ${product.name}`,
         description: `Custom Laser Engraved NFC Card (Ship to: ${resolvedDeliveryDestination})`,
         meta: {
-          product_name: product.name,
-          engraved_name: engravedName || customerName,
+          product_name: resolvedProductLabel,
+          card_tier: resolvedProductLabel,
+          engraved_name: isTag ? customerName : (engravedName || customerName),
           engraved_title: engravedTitle,
           delivery_address: `${deliveryAddress}, ${resolvedDeliveryDestination}`,
           delivery_country: deliveryCountryObj.name,
@@ -332,7 +371,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
 
     const message = encodeURIComponent(
       `Hello CHIP NG Concierge, I just initiated a Direct Bank Transfer order on the homepage:\n\n` +
-      `*Product:* ${isMetal || isDebit ? `${product.name} (${selectedFinish === 'gold' ? '24K Gold' : 'Matte Obsidian'})` : (selectedFinish === 'black' ? 'Black PVC Card (Custom UV Print)' : 'White PVC Card (Custom Print)')}\n` +
+      `*Product:* ${resolvedProductLabel}\n` +
       `*Amount to Pay:* ₦${totalPrice.toLocaleString()} (${formattedTotalPay})\n` +
       `*Destination Bank:* CHUKA VICTOR OKOYE (OPay: 611 287 2208)\n` +
       `*Name on Card:* ${engravedName || customerName}\n` +
@@ -361,47 +400,57 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
     return 'bg-gradient-to-tr from-[#000000] via-[#111111] to-[#1a1a1a] text-white shadow-2xl border-white/5';
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 md:p-6 bg-black/75 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200">
-      <div 
-        className="relative w-full max-w-5xl bg-white dark:bg-[#0D0F14] rounded-[28px] sm:rounded-[36px] border border-neutral-200/80 dark:border-white/10 shadow-2xl overflow-hidden my-auto max-h-[94vh] flex flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Top Header Bar */}
-        <div className="px-6 sm:px-8 py-5 border-b border-neutral-100 dark:border-white/10 flex items-center justify-between bg-neutral-50/50 dark:bg-white/[0.02]">
-          <div className="flex items-center gap-3">
-            <div className="w-8 h-8 rounded-full bg-[#16a34a] flex items-center justify-center text-neutral-950 font-black text-xs shadow-xs">
-              <Zap className="w-4 h-4 fill-neutral-950" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#16a34a] dark:text-[#16a34a]">
-                  CHIP NG Express Checkout
-                </span>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold font-mono">
-                  VERIFIED NTAG216
-                </span>
+  const modalMarkup = (
+    <div
+      className="fixed inset-0 z-[140] bg-black/80 backdrop-blur-md overflow-y-auto overscroll-contain animate-in fade-in duration-200"
+      onClick={() => {
+        if (!isProcessing) onClose();
+      }}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Order ${product.name}`}
+    >
+      <div className="min-h-full flex items-start sm:items-center justify-center p-3 sm:p-6">
+        <div
+          className="relative w-full max-w-5xl bg-white dark:bg-[#0D0F14] rounded-[28px] sm:rounded-[36px] border border-neutral-200 dark:border-white/15 shadow-[0_25px_90px_rgba(0,0,0,0.65)] my-auto max-h-[calc(100dvh-1.5rem)] sm:max-h-[92dvh] flex flex-col isolate"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Top Header Bar */}
+          <div className="relative z-30 shrink-0 px-5 sm:px-8 py-4 sm:py-5 border-b border-neutral-100 dark:border-white/10 flex items-center justify-between rounded-t-[28px] sm:rounded-t-[36px] bg-neutral-50 dark:bg-[#13161F]">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-8 h-8 rounded-full bg-[#16a34a] flex items-center justify-center text-neutral-950 font-black text-xs shadow-xs shrink-0">
+                <Zap className="w-4 h-4 fill-neutral-950" />
               </div>
-              <h2 className="text-lg sm:text-xl font-extrabold text-neutral-950 dark:text-white tracking-tight">
-                {product.name}
-              </h2>
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#16a34a] dark:text-[#16a34a]">
+                    CHIP NG Express Checkout
+                  </span>
+                  <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 font-bold font-mono">
+                    VERIFIED NTAG216
+                  </span>
+                </div>
+                <h2 className="text-base sm:text-xl font-extrabold text-neutral-950 dark:text-white tracking-tight truncate">
+                  {product.name}
+                </h2>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+              <CurrencySelector compact />
+              <button
+                type="button"
+                onClick={onClose}
+                className="w-9 h-9 rounded-full bg-neutral-200/80 hover:bg-neutral-300 dark:bg-neutral-800 dark:hover:bg-neutral-700 flex items-center justify-center text-neutral-700 dark:text-neutral-200 transition-colors cursor-pointer"
+                aria-label="Close checkout"
+              >
+                <X className="w-5 h-5" />
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
-            <CurrencySelector compact />
-            <button
-              onClick={onClose}
-              className="w-9 h-9 rounded-full bg-neutral-200/70 hover:bg-neutral-300 dark:bg-neutral-800 dark:hover:bg-neutral-700 flex items-center justify-center text-neutral-600 dark:text-neutral-300 transition-colors cursor-pointer"
-              aria-label="Close checkout"
-            >
-              <X className="w-5 h-5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Modal Scrollable Body */}
-        <div className="flex-1 overflow-y-auto p-6 sm:p-8">
+          {/* Modal Scrollable Body */}
+          <div className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-8 rounded-b-[28px] sm:rounded-b-[36px] bg-white dark:bg-[#0D0F14]">
           {paymentSuccess ? (
             /* ================= SUCCESS STATE ================= */
             <div className="text-center py-10 max-w-xl mx-auto space-y-6">
@@ -428,8 +477,12 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
                   <span className="font-bold text-neutral-950 dark:text-white">{paymentSuccess.reference}</span>
                 </div>
                 <div className="flex justify-between border-b border-neutral-200 dark:border-white/10 pb-2">
-                  <span className="text-neutral-500">Engraved Name</span>
-                  <span className="font-bold text-neutral-950 dark:text-white">{engravedName || customerName}</span>
+                  <span className="text-neutral-500">
+                    {isTag ? 'Selected Hardware' : isGoogleReviewCard ? 'Business / Profile' : 'Engraved Name'}
+                  </span>
+                  <span className="font-bold text-neutral-950 dark:text-white">
+                    {isTag ? product.name : (engravedName || customerName)}
+                  </span>
                 </div>
                 <div className="flex justify-between border-b border-neutral-200 dark:border-white/10 pb-2">
                   <span className="text-neutral-500">Delivery Destination</span>
@@ -467,146 +520,177 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
             /* ================= CHECKOUT MAIN LAYOUT ================= */
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
               
-              {/* LEFT COLUMN: Visual Live Card Engraving Simulator & Guarantees */}
+              {/* LEFT COLUMN: Live Card Visualizer (business cards only) OR clean product summary + Guarantees */}
               <div className="lg:col-span-5 space-y-6">
-                <div>
-                  <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2">
-                    Live Hardware Visualizer
-                  </h3>
-                  <p className="text-xs text-neutral-600 dark:text-neutral-300">
-                    Preview your custom laser-engraved details in real time.
-                  </p>
-                </div>
+                {!hideLiveVisualizer ? (
+                  <>
+                    <div>
+                      <h3 className="text-xs font-mono font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 mb-2">
+                        Live Hardware Visualizer
+                      </h3>
+                      <p className="text-xs text-neutral-600 dark:text-neutral-300">
+                        Preview your custom laser-engraved details in real time.
+                      </p>
+                    </div>
 
-                {/* 3D-Look Live Card Surface */}
-                <div className={`relative aspect-[1.586/1] rounded-2xl p-6 flex flex-col justify-between border transition-all duration-300 shadow-xl overflow-hidden ${getCardStyle()}`}>
-                  {/* Subtle Light reflection overlay */}
-                  <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-transparent pointer-events-none" />
+                    {/* 3D-Look Live Card Surface */}
+                    <div className={`relative aspect-[1.586/1] rounded-2xl p-6 flex flex-col justify-between border transition-all duration-300 shadow-xl overflow-hidden ${getCardStyle()}`}>
+                      {/* Subtle Light reflection overlay */}
+                      <div className="absolute inset-0 bg-gradient-to-tr from-transparent via-white/10 to-transparent pointer-events-none" />
 
-                  {/* Top Bar of Card */}
-                  <div className="relative z-10 flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-md bg-white/20 backdrop-blur-md flex items-center justify-center font-black text-[10px] tracking-tight">
-                        NG
+                      {/* Top Bar of Card */}
+                      <div className="relative z-10 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <div className="w-6 h-6 rounded-md bg-white/20 backdrop-blur-md flex items-center justify-center font-black text-[10px] tracking-tight">
+                            NG
+                          </div>
+                          <span className="font-extrabold text-xs tracking-wider uppercase opacity-90">
+                            CHIP
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 opacity-80">
+                          <Zap className="w-4 h-4 text-[#16a34a]" />
+                          <span className="text-[10px] font-mono tracking-widest font-bold">NTAG216</span>
+                        </div>
                       </div>
-                      <span className="font-extrabold text-xs tracking-wider uppercase opacity-90">
-                        CHIP
-                      </span>
-                    </div>
 
-                    <div className="flex items-center gap-1.5 opacity-80">
-                      <Zap className="w-4 h-4 text-[#16a34a]" />
-                      <span className="text-[10px] font-mono tracking-widest font-bold">NTAG216</span>
-                    </div>
-                  </div>
+                      {/* Center Contactless Wave Icon */}
+                      <div className="relative z-10 flex justify-end pr-2 opacity-50">
+                        <svg className="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                          <path d="M8.5 16.5a5 5 0 0 1 0-9" />
+                          <path d="M12 19a8.5 8.5 0 0 0 0-14" />
+                          <path d="M15.5 21.5a12 12 0 0 0 0-19" />
+                        </svg>
+                      </div>
 
-                  {/* Center Contactless Wave Icon */}
-                  <div className="relative z-10 flex justify-end pr-2 opacity-50">
-                    <svg className="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M8.5 16.5a5 5 0 0 1 0-9" />
-                      <path d="M12 19a8.5 8.5 0 0 0 0-14" />
-                      <path d="M15.5 21.5a12 12 0 0 0 0-19" />
-                    </svg>
-                  </div>
-
-                  {/* Bottom Engraved Name & Role */}
-                  <div className="relative z-10 space-y-0.5">
-                    <div className="text-base sm:text-lg font-black tracking-tight uppercase truncate drop-shadow-xs">
-                      {engravedName.trim() || 'YOUR NAME HERE'}
-                    </div>
-                    <div className="text-[11px] font-mono opacity-80 truncate uppercase tracking-wider">
-                      {engravedTitle.trim() || 'FOUNDER & MANAGING DIRECTOR'}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Material / Finish Selector */}
-                {isMetal || isDebit ? (
-                  <div className="space-y-2.5 pt-1">
-                    <label className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block">
-                      Choose Metal Finish
-                    </label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedFinish('obsidian')}
-                        className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-                          selectedFinish === 'obsidian'
-                            ? 'border-neutral-950 bg-neutral-950 text-white dark:border-white'
-                            : 'border-neutral-200 dark:border-white/10 hover:border-neutral-400'
-                        }`}
-                      >
-                        <span className="w-3.5 h-3.5 rounded-full bg-neutral-900 border border-neutral-600 shrink-0" />
-                        <span className="truncate">Matte Obsidian</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedFinish('gold')}
-                        className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-                          selectedFinish === 'gold'
-                            ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                            : 'border-neutral-200 dark:border-white/10 hover:border-neutral-400'
-                        }`}
-                      >
-                        <span className="w-3.5 h-3.5 rounded-full bg-amber-400 border border-amber-600 shrink-0" />
-                        <span className="truncate">24K Mirror Gold</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : !product.name.toLowerCase().includes('tag') ? (
-                  <div className="space-y-2.5 pt-1">
-                    <div className="flex items-center justify-between">
-                      <label className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block">
-                        Choose PVC Card Style
-                      </label>
-                      <span className="text-[11px] font-mono text-[#16a34a] font-bold">
-                        {selectedFinish === 'black' ? `${formatNgn(35000)} (UV Print)` : `${formatNgn(30000)} (Custom Print)`}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedFinish('black')}
-                        className={`p-3 rounded-2xl border text-xs font-bold flex flex-col gap-1 transition-all cursor-pointer ${
-                          selectedFinish === 'black'
-                            ? 'border-[#16a34a] bg-[#16a34a]/15 text-neutral-950 dark:text-white shadow-sm ring-1 ring-[#16a34a]'
-                            : 'border-neutral-200 dark:border-white/10 hover:border-neutral-400 bg-neutral-50 dark:bg-white/5'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between w-full">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-3.5 h-3.5 rounded-full bg-neutral-950 border border-neutral-700 shrink-0" />
-                            <span className="truncate">Black PVC</span>
-                          </div>
-                          <span className="text-[10px] font-mono font-bold text-[#16a34a]">{formatNgn(35000)}</span>
+                      {/* Bottom Engraved Name & Role */}
+                      <div className="relative z-10 space-y-0.5">
+                        <div className="text-base sm:text-lg font-black tracking-tight uppercase truncate drop-shadow-xs">
+                          {engravedName.trim() || 'YOUR NAME HERE'}
                         </div>
-                        <span className="text-[10px] text-neutral-500 dark:text-neutral-400 text-left font-normal">
-                          Tactile UV Print • VIP
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setSelectedFinish('white')}
-                        className={`p-3 rounded-2xl border text-xs font-bold flex flex-col gap-1 transition-all cursor-pointer ${
-                          selectedFinish === 'white'
-                            ? 'border-[#16a34a] bg-[#16a34a]/15 text-neutral-950 dark:text-white shadow-sm ring-1 ring-[#16a34a]'
-                            : 'border-neutral-200 dark:border-white/10 hover:border-neutral-400 bg-neutral-50 dark:bg-white/5'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between w-full">
-                          <div className="flex items-center gap-1.5">
-                            <span className="w-3.5 h-3.5 rounded-full bg-white border border-neutral-300 shrink-0" />
-                            <span className="truncate">White PVC</span>
-                          </div>
-                          <span className="text-[10px] font-mono font-bold text-[#16a34a]">{formatNgn(30000)}</span>
+                        <div className="text-[11px] font-mono opacity-80 truncate uppercase tracking-wider">
+                          {engravedTitle.trim() || 'FOUNDER & MANAGING DIRECTOR'}
                         </div>
-                        <span className="text-[10px] text-neutral-500 dark:text-neutral-400 text-left font-normal">
-                          Crisp Full-Color Print
+                      </div>
+                    </div>
+
+                    {/* Material / Finish Selector */}
+                    {isMetal || isDebit ? (
+                      <div className="space-y-2.5 pt-1">
+                        <label className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block">
+                          Choose Metal Finish
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedFinish('obsidian')}
+                            className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                              selectedFinish === 'obsidian'
+                                ? 'border-neutral-950 bg-neutral-950 text-white dark:border-white'
+                                : 'border-neutral-200 dark:border-white/10 hover:border-neutral-400'
+                            }`}
+                          >
+                            <span className="w-3.5 h-3.5 rounded-full bg-neutral-900 border border-neutral-600 shrink-0" />
+                            <span className="truncate">Matte Obsidian</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedFinish('gold')}
+                            className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+                              selectedFinish === 'gold'
+                                ? 'border-amber-500 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                : 'border-neutral-200 dark:border-white/10 hover:border-neutral-400'
+                            }`}
+                          >
+                            <span className="w-3.5 h-3.5 rounded-full bg-amber-400 border border-amber-600 shrink-0" />
+                            <span className="truncate">24K Mirror Gold</span>
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-2.5 pt-1">
+                        <div className="flex items-center justify-between">
+                          <label className="text-xs font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block">
+                            Choose PVC Card Style
+                          </label>
+                          <span className="text-[11px] font-mono text-[#16a34a] font-bold">
+                            {selectedFinish === 'black' ? `${formatNgn(35000)} (UV Print)` : `${formatNgn(30000)} (Custom Print)`}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-2 gap-2.5">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedFinish('black')}
+                            className={`p-3 rounded-2xl border text-xs font-bold flex flex-col gap-1 transition-all cursor-pointer ${
+                              selectedFinish === 'black'
+                                ? 'border-[#16a34a] bg-[#16a34a]/15 text-neutral-950 dark:text-white shadow-sm ring-1 ring-[#16a34a]'
+                                : 'border-neutral-200 dark:border-white/10 hover:border-neutral-400 bg-neutral-50 dark:bg-white/5'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between w-full">
+                              <div className="flex items-center gap-1.5">
+                                <span className="w-3.5 h-3.5 rounded-full bg-neutral-950 border border-neutral-700 shrink-0" />
+                                <span className="truncate">Black PVC</span>
+                              </div>
+                              <span className="text-[10px] font-mono font-bold text-[#16a34a]">{formatNgn(35000)}</span>
+                            </div>
+                            <span className="text-[10px] text-neutral-500 dark:text-neutral-400 text-left font-normal">
+                              Tactile UV Print • VIP
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setSelectedFinish('white')}
+                            className={`p-3 rounded-2xl border text-xs font-bold flex flex-col gap-1 transition-all cursor-pointer ${
+                              selectedFinish === 'white'
+                                ? 'border-[#16a34a] bg-[#16a34a]/15 text-neutral-950 dark:text-white shadow-sm ring-1 ring-[#16a34a]'
+                                : 'border-neutral-200 dark:border-white/10 hover:border-neutral-400 bg-neutral-50 dark:bg-white/5'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between w-full">
+                              <div className="flex items-center gap-1.5">
+                                <span className="w-3.5 h-3.5 rounded-full bg-white border border-neutral-300 shrink-0" />
+                                <span className="truncate">White PVC</span>
+                              </div>
+                              <span className="text-[10px] font-mono font-bold text-[#16a34a]">{formatNgn(30000)}</span>
+                            </div>
+                            <span className="text-[10px] text-neutral-500 dark:text-neutral-400 text-left font-normal">
+                              Crisp Full-Color Print
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="rounded-2xl overflow-hidden border border-neutral-200/80 dark:border-white/10 bg-neutral-50 dark:bg-white/[0.03]">
+                    {primaryProductImage && (
+                      <div className="aspect-[16/10] w-full overflow-hidden bg-neutral-100 dark:bg-neutral-900">
+                        <img
+                          src={primaryProductImage}
+                          alt={product.name}
+                          className="w-full h-full object-cover"
+                        />
+                      </div>
+                    )}
+                    <div className="p-4 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-neutral-950 dark:text-white">
+                          {product.name}
                         </span>
-                      </button>
+                        <span className="text-xs font-mono font-bold text-[#16a34a]">
+                          {formatNgn(basePrice)}
+                        </span>
+                      </div>
+                      {product.description && (
+                        <p className="text-xs text-neutral-600 dark:text-neutral-300 leading-relaxed">
+                          {product.description}
+                        </p>
+                      )}
                     </div>
                   </div>
-                ) : null}
+                )}
 
                 {/* Built-in Guarantees Banner */}
                 <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-white/[0.03] border border-neutral-200/80 dark:border-white/5 space-y-2.5 text-xs">
@@ -639,45 +723,49 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
                   </div>
                 )}
 
-                {/* SECTION 1: Card Laser Engraving Customization */}
-                <div className="space-y-3 pb-4 border-b border-neutral-200/80 dark:border-white/10">
-                  <span className="text-xs font-mono font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block">
-                    1. Card Surface Engraving Details
-                  </span>
+                {/* SECTION 1: Card Engraving or Google Review Business Details (skipped for Smart Tags) */}
+                {!isTag && (
+                  <div className="space-y-3 pb-4 border-b border-neutral-200/80 dark:border-white/10">
+                    <span className="text-xs font-mono font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block">
+                      {isGoogleReviewCard
+                        ? '1. Google Review Business Details'
+                        : '1. Card Surface Engraving Details'}
+                    </span>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="text-[11px] font-semibold text-neutral-700 dark:text-neutral-300 mb-1 block">
-                        Name on Card *
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Victor Dennis"
-                        value={engravedName}
-                        onChange={(e) => setEngravedName(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-white/10 bg-white dark:bg-white/5 text-xs font-medium text-neutral-950 dark:text-white outline-none focus:ring-2 focus:ring-[#16a34a]"
-                      />
-                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="text-[11px] font-semibold text-neutral-700 dark:text-neutral-300 mb-1 block">
+                          {isGoogleReviewCard ? 'Business Name *' : 'Name on Card *'}
+                        </label>
+                        <input
+                          type="text"
+                          placeholder={isGoogleReviewCard ? "e.g. Bella's Lounge Lekki" : 'e.g. Victor Dennis'}
+                          value={engravedName}
+                          onChange={(e) => setEngravedName(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-white/10 bg-white dark:bg-white/5 text-xs font-medium text-neutral-950 dark:text-white outline-none focus:ring-2 focus:ring-[#16a34a]"
+                        />
+                      </div>
 
-                    <div>
-                      <label className="text-[11px] font-semibold text-neutral-700 dark:text-neutral-300 mb-1 block">
-                        Title / Company on Card
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Founder & CEO"
-                        value={engravedTitle}
-                        onChange={(e) => setEngravedTitle(e.target.value)}
-                        className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-white/10 bg-white dark:bg-white/5 text-xs font-medium text-neutral-950 dark:text-white outline-none focus:ring-2 focus:ring-[#16a34a]"
-                      />
+                      <div>
+                        <label className="text-[11px] font-semibold text-neutral-700 dark:text-neutral-300 mb-1 block">
+                          {isGoogleReviewCard ? 'Google Review Link / Location' : 'Title / Company on Card'}
+                        </label>
+                        <input
+                          type="text"
+                          placeholder={isGoogleReviewCard ? 'e.g. g.page/r/... or Lekki Phase 1' : 'e.g. Founder & CEO'}
+                          value={engravedTitle}
+                          onChange={(e) => setEngravedTitle(e.target.value)}
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-neutral-300 dark:border-white/10 bg-white dark:bg-white/5 text-xs font-medium text-neutral-950 dark:text-white outline-none focus:ring-2 focus:ring-[#16a34a]"
+                        />
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
 
                 {/* SECTION 2: Recipient Contact & Delivery Address */}
                 <div className="space-y-3 pb-4 border-b border-neutral-200/80 dark:border-white/10">
                   <span className="text-xs font-mono font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block">
-                    2. Recipient & Global Dispatch
+                    {isTag ? '1. Recipient & Global Dispatch' : '2. Recipient & Global Dispatch'}
                   </span>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -820,7 +908,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
                 {/* SECTION 4: Payment Method Selection */}
                 <div className="space-y-3">
                   <span className="text-xs font-mono font-bold uppercase tracking-wider text-neutral-500 dark:text-neutral-400 block">
-                    3. Select Payment Method ({checkout.checkoutCurrency})
+                    {isTag ? `2. Select Payment Method (${checkout.checkoutCurrency})` : `3. Select Payment Method (${checkout.checkoutCurrency})`}
                   </span>
 
                   <div className={`grid gap-2.5 ${isNigeriaDelivery && currency === 'NGN' ? 'grid-cols-2' : 'grid-cols-1'}`}>
@@ -980,8 +1068,11 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
 
             </div>
           )}
+          </div>
         </div>
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalMarkup, document.body) : modalMarkup;
 };

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { 
   Building2, 
   Check, 
@@ -543,9 +544,10 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
       </div>
 
       {/* MODAL 1: Instant Checkout & Customizer Modal */}
-      {isCheckoutOpen && (
-        <div className="fixed inset-0 z-50 bg-neutral-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl p-6 sm:p-8 w-full max-w-xl shadow-2xl my-8 animate-in fade-in zoom-in-95 duration-200">
+      {isCheckoutOpen && (typeof document !== 'undefined' ? createPortal(
+        <div className="fixed inset-0 z-[140] bg-neutral-950/80 backdrop-blur-md overflow-y-auto overscroll-contain">
+          <div className="min-h-full flex items-start sm:items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl p-6 sm:p-8 w-full max-w-xl shadow-2xl my-auto animate-in fade-in zoom-in-95 duration-200">
             
             <div className="flex items-center justify-between border-b border-neutral-100 dark:border-white/5 pb-4 mb-6">
               <div>
@@ -733,13 +735,16 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
               </button>
             </form>
           </div>
-        </div>
-      )}
+          </div>
+        </div>,
+        document.body
+      ) : null)}
 
       {/* MODAL 2: Corporate Pro-Forma Invoice Modal */}
-      {isInvoiceModalOpen && (
-        <div className="fixed inset-0 z-50 bg-neutral-950/80 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl p-6 sm:p-8 w-full max-w-xl shadow-2xl my-8">
+      {isInvoiceModalOpen && (typeof document !== 'undefined' ? createPortal(
+        <div className="fixed inset-0 z-[140] bg-neutral-950/80 backdrop-blur-md overflow-y-auto overscroll-contain">
+          <div className="min-h-full flex items-start sm:items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl p-6 sm:p-8 w-full max-w-xl shadow-2xl my-auto">
             <div className="flex items-center justify-between border-b border-neutral-100 dark:border-white/5 pb-4 mb-6">
               <div>
                 <h3 className="text-lg font-bold text-neutral-950 dark:text-white">
@@ -892,8 +897,10 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
               </div>
             )}
           </div>
-        </div>
-      )}
+          </div>
+        </div>,
+        document.body
+      ) : null)}
 
     </section>
   );
