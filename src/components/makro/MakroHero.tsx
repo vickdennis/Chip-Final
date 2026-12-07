@@ -73,10 +73,10 @@ export const MakroHero: React.FC<MakroHeroProps> = ({ onGetStarted, onExploreCar
       <div className="absolute top-0 inset-x-0 h-28 bg-gradient-to-b from-[#FAFAFA] via-[#FAFAFA]/70 to-transparent dark:from-[#0A0B0E] dark:via-[#0A0B0E]/70 dark:to-transparent pointer-events-none z-[1]" />
       <div className="absolute bottom-0 inset-x-0 h-36 bg-gradient-to-t from-[#FAFAFA] via-[#FAFAFA]/85 to-transparent dark:from-[#0A0B0E] dark:via-[#0A0B0E]/85 dark:to-transparent pointer-events-none z-[1]" />
 
-      <div className="max-w-7xl mx-auto px-6 sm:px-8 relative z-10">
+      <div className="w-full max-w-7xl lg:max-w-none lg:min-h-[calc(100dvh-5rem)] mx-auto px-6 sm:px-8 lg:px-12 xl:px-16 relative z-10 flex flex-col justify-between">
         
         {/* Top Hero Layout: Text & CTA on Left, Floating Metrics HUD on Right */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center min-h-[580px]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center min-h-[580px] lg:min-h-[calc(100dvh-9rem)]">
           
           {/* Left Column: Headlines & Action */}
           <div className="lg:col-span-8 xl:col-span-7 flex flex-col justify-center space-y-7 z-10">
@@ -309,7 +309,7 @@ export const MakroHero: React.FC<MakroHeroProps> = ({ onGetStarted, onExploreCar
               </div>
 
               {/* Embedded Video Showcase */}
-              <div className="relative w-full aspect-[16/9] sm:aspect-[2/1] md:aspect-[2.35/1] max-h-[500px] bg-neutral-950 flex items-center justify-center overflow-hidden">
+              <div className="relative w-full aspect-[16/9] sm:aspect-[2/1] md:aspect-[2.35/1] max-h-[500px] lg:max-h-[75vh] bg-neutral-950 flex items-center justify-center overflow-hidden">
                 <iframe
                   src="https://www.tiktok.com/player/v1/7693087938665581831?autoplay=0&loop=1&music_info=0&description=0"
                   title="CHIP NG Contactless Tap Demonstration"
