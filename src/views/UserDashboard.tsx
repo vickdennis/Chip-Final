@@ -1461,8 +1461,8 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
           </div>
         </div>
 
-        {/* Top Sticky/Scrollable Tab Bar */}
-        <div className="mb-6 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1 border-b border-neutral-200/80 dark:border-white/10">
+        {/* Top Sticky/Scrollable Pill Capsule Tab Bar (IMG_4551 style) */}
+        <div className="mb-6 p-1.5 rounded-full bg-[#090A0E] border border-neutral-200/20 dark:border-white/[0.08] shadow-lg flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           {[
             { id: 'profile', label: 'Overview', icon: Home },
             { id: 'intro-video', label: 'Intro Video', icon: Video, badge: isProActive ? 'PRO' : 'LOCK' },
@@ -1480,22 +1480,26 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`flex items-center gap-1.5 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+                className={`h-10 rounded-full text-xs whitespace-nowrap shrink-0 flex items-center transition-all duration-200 cursor-pointer ${
                   isActive
-                    ? 'bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 shadow-sm'
-                    : tab.highlight
-                    ? 'bg-[#16a34a]/15 text-[#16a34a] hover:bg-[#16a34a]/25 border border-[#16a34a]/30'
-                    : 'text-neutral-600 dark:text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/5'
+                    ? 'bg-[#15171F] border border-white/[0.1] text-white font-semibold pl-1.5 pr-3.5 gap-2 shadow-sm'
+                    : 'bg-[#15171F]/70 hover:bg-[#1D202A] border border-white/[0.04] text-[#8E93A2] hover:text-white font-medium px-3 gap-1.5'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${isActive ? '' : tab.highlight ? 'text-[#16a34a]' : ''}`} />
+                {isActive ? (
+                  <span className="w-7 h-7 rounded-full bg-[#87EF6A] text-[#090A0E] flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(135,239,106,0.3)]">
+                    <Icon className="w-3.5 h-3.5 stroke-[2.25]" />
+                  </span>
+                ) : (
+                  <Icon className={`w-3.5 h-3.5 shrink-0 ${tab.highlight ? 'text-[#87EF6A]' : 'text-[#8E93A2]'}`} />
+                )}
                 <span>{tab.label}</span>
                 {tab.badge && (
                   <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold ${
                     isActive
-                      ? 'bg-neutral-800 text-neutral-100 dark:bg-neutral-200 dark:text-neutral-900'
+                      ? 'bg-[#87EF6A]/20 text-[#87EF6A] border border-[#87EF6A]/30'
                       : tab.highlight
-                      ? 'bg-[#16a34a] text-white'
+                      ? 'bg-[#87EF6A] text-[#090A0E]'
                       : 'bg-amber-400 text-neutral-950'
                   }`}>
                     {tab.badge}
@@ -3958,69 +3962,81 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
         </div>
       )}
       
-        {/* Floating Capsule Bottom Navigation Bar - Exactly matching IMG_3124.jpeg */}
-        <nav 
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-[#16171E]/95 dark:bg-[#121318]/95 backdrop-blur-xl border border-white/15 rounded-full p-1.5 shadow-[0_12px_45px_rgba(0,0,0,0.55)] flex items-center justify-between gap-1.5 sm:gap-2 max-w-sm sm:max-w-md w-auto"
+        {/* Floating Expanding Pill Capsule Bottom Navigation Bar - Matching IMG_4551 */}
+        <nav
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-[#090A0E]/95 backdrop-blur-xl border border-white/[0.08] rounded-full p-1.5 shadow-[0_14px_45px_rgba(0,0,0,0.65)] flex items-center gap-1.5 sm:gap-2 max-w-[calc(100vw-1.5rem)] overflow-x-auto no-scrollbar"
           aria-label="Dashboard bottom navigation"
         >
           {[
-            { 
-              id: 'profile', 
-              label: 'Overview', 
-              icon: Home 
+            {
+              id: 'profile',
+              label: 'Overview',
+              icon: Home,
             },
-            { 
-              id: 'social', 
-              label: 'Socials & Links', 
-              icon: Heart 
+            {
+              id: 'social',
+              label: 'Links',
+              icon: Heart,
             },
-            { 
-              id: 'leads', 
-              label: '2-Way Leads', 
+            {
+              id: 'leads',
+              label: 'Leads',
               icon: UserCheck,
-              badge: leadsStats.newCount > 0 ? leadsStats.newCount : undefined
+              badge: leadsStats.newCount > 0 ? leadsStats.newCount : undefined,
             },
-            { 
-              id: 'nfc', 
-              label: 'NFC Cards', 
-              icon: ShoppingBag 
+            {
+              id: 'nfc',
+              label: 'Cards',
+              icon: ShoppingBag,
             },
-            { 
-              id: 'referrals', 
-              label: 'Incentive (10%)', 
+            {
+              id: 'referrals',
+              label: 'Rewards',
               icon: Gift,
-              badge: (referralStats?.unclaimedProMonths || 0) > 0 ? referralStats.unclaimedProMonths : undefined
+              badge: (referralStats?.unclaimedProMonths || 0) > 0 ? referralStats.unclaimedProMonths : undefined,
             },
-            { 
-              id: 'settings', 
-              label: 'Settings', 
-              icon: User 
+            {
+              id: 'settings',
+              label: 'Settings',
+              icon: User,
             },
           ].map((tab) => {
             const isActive = activeTab === tab.id;
             const Icon = tab.icon;
-            return isActive ? (
-              <div
+            return (
+              <motion.button
                 key={tab.id}
-                className="bg-white text-neutral-950 px-4 sm:px-5 h-10 sm:h-11 rounded-full flex flex-col items-center justify-center shadow-md transition-all select-none"
-                title={tab.label}
-              >
-                <Icon className="w-5 h-5 text-neutral-950" />
-                <span className="w-1 h-1 rounded-full bg-neutral-950 mt-0.5"></span>
-              </div>
-            ) : (
-              <button
-                key={tab.id}
+                type="button"
+                layout
+                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                 onClick={() => setActiveTab(tab.id as any)}
-                className="px-3.5 sm:px-4 h-10 sm:h-11 rounded-full flex items-center justify-center text-neutral-400 hover:text-white transition-all cursor-pointer relative group"
+                className={`h-11 sm:h-12 rounded-full flex items-center shrink-0 cursor-pointer relative transition-colors ${
+                  isActive
+                    ? 'bg-[#15171F] border border-white/[0.09] pl-1.5 pr-4 gap-2.5 shadow-sm'
+                    : 'w-11 sm:w-12 justify-center bg-[#15171F] hover:bg-[#1D202A] border border-white/[0.04] text-[#8E93A2] hover:text-white group'
+                }`}
                 title={tab.label}
                 aria-label={tab.label}
+                aria-current={isActive ? 'page' : undefined}
               >
-                <Icon className="w-5 h-5 text-neutral-400 group-hover:text-white transition-colors" />
-                {tab.badge && (
-                  <span className="absolute top-1.5 right-2 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-[#16171E] animate-pulse" />
+                {isActive ? (
+                  <>
+                    <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#87EF6A] text-[#090A0E] flex items-center justify-center shrink-0 shadow-[0_2px_10px_rgba(135,239,106,0.3)]">
+                      <Icon className="w-4 h-4 sm:w-[18px] sm:h-[18px] stroke-[2.25]" />
+                    </span>
+                    <span className="text-xs sm:text-sm font-semibold text-white tracking-tight whitespace-nowrap">
+                      {tab.label}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Icon className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-[#8E93A2] group-hover:text-white transition-colors" />
+                    {tab.badge && (
+                      <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#87EF6A] ring-2 ring-[#15171F] animate-pulse" />
+                    )}
+                  </>
                 )}
-              </button>
+              </motion.button>
             );
           })}
         </nav>
