@@ -1461,54 +1461,6 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
           </div>
         </div>
 
-        {/* Top Sticky/Scrollable Pill Capsule Tab Bar (IMG_4551 style) */}
-        <div className="mb-6 p-1.5 rounded-full bg-[#090A0E] border border-neutral-200/20 dark:border-white/[0.08] shadow-lg flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-          {[
-            { id: 'profile', label: 'Overview', icon: Home },
-            { id: 'intro-video', label: 'Intro Video', icon: Video, badge: isProActive ? 'PRO' : 'LOCK' },
-            { id: 'referrals', label: 'Incentive (10%)', icon: Gift, highlight: true, badge: (referralStats?.unclaimedProMonths || 0) > 0 ? `${referralStats.unclaimedProMonths} Free Pro` : '10% Cash' },
-            { id: 'social', label: 'Socials & Links', icon: Heart },
-            { id: 'leads', label: '2-Way Leads', icon: UserCheck, badge: leadsStats.newCount > 0 ? String(leadsStats.newCount) : (isProActive ? undefined : 'PRO') },
-            { id: 'nfc', label: 'Order Cards', icon: ShoppingBag },
-            { id: 'analytics', label: 'Analytics', icon: Activity, badge: isProActive ? undefined : 'PRO' },
-            { id: 'settings', label: 'Settings', icon: Settings },
-          ].map((tab) => {
-            const isActive = activeTab === tab.id;
-            const Icon = tab.icon;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id as any)}
-                className={`h-10 rounded-full text-xs whitespace-nowrap shrink-0 flex items-center transition-all duration-200 cursor-pointer ${
-                  isActive
-                    ? 'bg-[#15171F] border border-white/[0.1] text-white font-semibold pl-1.5 pr-3.5 gap-2 shadow-sm'
-                    : 'bg-[#15171F]/70 hover:bg-[#1D202A] border border-white/[0.04] text-[#8E93A2] hover:text-white font-medium px-3 gap-1.5'
-                }`}
-              >
-                {isActive ? (
-                  <span className="w-7 h-7 rounded-full bg-[#87EF6A] text-[#090A0E] flex items-center justify-center shrink-0 shadow-[0_2px_8px_rgba(135,239,106,0.3)]">
-                    <Icon className="w-3.5 h-3.5 stroke-[2.25]" />
-                  </span>
-                ) : (
-                  <Icon className={`w-3.5 h-3.5 shrink-0 ${tab.highlight ? 'text-[#87EF6A]' : 'text-[#8E93A2]'}`} />
-                )}
-                <span>{tab.label}</span>
-                {tab.badge && (
-                  <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-extrabold ${
-                    isActive
-                      ? 'bg-[#87EF6A]/20 text-[#87EF6A] border border-[#87EF6A]/30'
-                      : tab.highlight
-                      ? 'bg-[#87EF6A] text-[#090A0E]'
-                      : 'bg-amber-400 text-neutral-950'
-                  }`}>
-                    {tab.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
 
         {loading ? (
           <div className="flex justify-center items-center h-64">
