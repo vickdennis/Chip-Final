@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { CardCustomizationData } from './CardCustomizerModal';
 import { ShieldCheck, CheckCircle2, Copy, MessageCircle, ArrowRight, Sparkles, Building2, CreditCard, ChevronDown, ChevronUp, Lock, Loader2, AlertCircle } from 'lucide-react';
 import { trackTikTokEvent } from '../../utils/tiktokPixel';
+import { trackFacebookPurchase } from '../../utils/conversionAnalytics';
 import { DhlLogisticsLogo, GigLogisticsLogo, LogisticsTrustBanner } from './LogisticsLogos';
 import { openPaystackPayment } from '../../utils/paystackClient';
 import { useCurrency } from '../../context/CurrencyContext';
@@ -173,6 +174,15 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
           },
         }
       );
+
+      trackFacebookPurchase({
+        transactionId: refString,
+        value: checkout.checkoutAmount,
+        currency: checkout.checkoutCurrency,
+        contentId: data.tier,
+        contentName: `${data.tier.toUpperCase()} NFC Card (${data.material})`,
+        numItems: 1,
+      });
     } catch (err) {
       console.error('Failed to register converted sale:', err);
     } finally {

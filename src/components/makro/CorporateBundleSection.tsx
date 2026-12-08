@@ -31,6 +31,7 @@ import { useCurrency } from '../../context/CurrencyContext';
 import { WORLD_COUNTRIES } from '../../utils/countryData';
 import { formatCurrencyAmount } from '../../utils/currency';
 import { CurrencySelector } from '../CurrencySelector';
+import { trackFacebookPurchase } from '../../utils/conversionAnalytics';
 
 interface CorporateBundleSectionProps {
   onNavigate?: (view: ViewState) => void;
@@ -128,6 +129,14 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
         }).catch(() => {});
         setIsPaying(false);
         setIsCheckoutOpen(false);
+        trackFacebookPurchase({
+          transactionId: refString,
+          value: checkout.checkoutAmount,
+          currency: checkout.checkoutCurrency,
+          contentId: 'corporate_fleet_bundle',
+          contentName: `Corporate Fleet Bundle (10 PVC + 1 CEO Metal - ${companyName})`,
+          numItems: 11,
+        });
         toast.success(`Payment verified! Reference: ${refString}. Our executive onboarding concierge will reach out via WhatsApp immediately.`);
       },
       onClose: () => {

@@ -16,12 +16,15 @@ export interface FunnelProductPayload {
   currency?: string;
 }
 
-const PURCHASE_DEDUP_KEY = 'chipng_tracked_purchases_v1';
+export const FACEBOOK_PIXEL_ID = '1126149536957489';
 
-function hasTrackedPurchase(reference: string): boolean {
+const PURCHASE_DEDUP_KEY = 'chipng_tracked_purchases_v1';
+const FB_PURCHASE_DEDUP_KEY = 'chipng_tracked_fb_purchases_v1';
+
+function hasTrackedKey(storageKey: string, reference: string): boolean {
   if (typeof window === 'undefined' || !reference) return false;
   try {
-    const raw = window.sessionStorage.getItem(PURCHASE_DEDUP_KEY);
+    const raw = window.sessionStorage.getItem(storageKey);
     const list: string[] = raw ? JSON.parse(raw) : [];
     return list.includes(reference);
   } catch {
@@ -29,18 +32,26 @@ function hasTrackedPurchase(reference: string): boolean {
   }
 }
 
-function markPurchaseTracked(reference: string): void {
+function markKeyTracked(storageKey: string, reference: string): void {
   if (typeof window === 'undefined' || !reference) return;
   try {
-    const raw = window.sessionStorage.getItem(PURCHASE_DEDUP_KEY);
+    const raw = window.sessionStorage.getItem(storageKey);
     const list: string[] = raw ? JSON.parse(raw) : [];
     if (!list.includes(reference)) {
       list.push(reference);
-      window.sessionStorage.setItem(PURCHASE_DEDUP_KEY, JSON.stringify(list.slice(-30)));
+      window.sessionStorage.setItem(storageKey, JSON.stringify(list.slice(-30)));
     }
   } catch {
     // Ignore restricted storage environments
   }
+}
+
+function hasTrackedPurchase(reference: string): boolean {
+  return hasTrackedKey(PURCHASE_DEDUP_KEY, reference);
+}
+
+function markPurchaseTracked(reference: string): void {
+  markKeyTracked(PURCHASE_DEDUP_KEY, reference);
 }
 
 function safeGtag(eventName: string, params: Record<string, any>) {
@@ -53,13 +64,13 @@ function safeGtag(eventName: string, params: Record<string, any>) {
   }
 }
 
-function safeFbq(action: 'track' | 'trackCustom', eventName: string, params?: Record<string, any>, options?: Record<string, any>) {
+function safeFbqPurchase(params: Record<string, any>, options?: Record<string, any>) {
   try {
     if (typeof window !== 'undefined' && typeof window.fbq === 'function') {
       if (options) {
-        window.fbq(action, eventName, params || {}, options);
+        window.fbq('track', 'Purchase', params, options);
       } else {
-        window.fbq(action, eventName, params || {});
+        window.fbq('track', 'Purchase', params);
       }
     }
   } catch {
@@ -67,18 +78,46 @@ function safeFbq(action: 'track' | 'trackCustom', eventName: string, params?: Re
   }
 }
 
+/**
+ * Fires Facebook Pixel Purchase event ONLY (per Facebook Pixel configuration: Purchase event only).
+ * Deduplicated per transaction reference so refreshes never double-report.
+ */
+export function trackFacebookPurchase(params: {
+  transactionId: string;
+  value: number;
+  currency?: string;
+  contentId?: string;
+  contentName?: string;
+  numItems?: number;
+}): boolean {
+  const dedupKey = params.transactionId;
+  if (!dedupKey || hasTrackedKey(FB_PURCHASE_DEDUP_KEY, dedupKey)) {
+    return false;
+  }
+
+  markKeyTracked(FB_PURCHASE_DEDUP_KEY, dedupKey);
+  const currency = (params.currency || 'NGN').toUpperCase();
+  const value = Number(params.value) || 0;
+
+  safeFbqPurchase(
+    {
+      value,
+      currency,
+      ...(params.contentId ? { content_ids: [params.contentId] } : {}),
+      ...(params.contentName ? { content_name: params.contentName } : {}),
+      content_type: 'product',
+      ...(params.numItems ? { num_items: params.numItems } : {}),
+    },
+    { eventID: dedupKey }
+  );
+
+  return true;
+}
+
 export function trackBuyCardViewContent(startingPriceNgn = 30000) {
   safeGtag('view_item_list', {
     item_list_id: 'buy_card_catalog',
     item_list_name: 'CHIPNG NFC Business Cards',
-    currency: 'NGN',
-    value: startingPriceNgn,
-  });
-
-  safeFbq('track', 'ViewContent', {
-    content_name: 'CHIPNG NFC Business Cards',
-    content_category: 'NFC Smart Business Cards',
-    content_type: 'product_group',
     currency: 'NGN',
     value: startingPriceNgn,
   });
@@ -110,14 +149,6 @@ export function trackSelectProduct(product: FunnelProductPayload) {
       },
     ],
   });
-
-  safeFbq('trackCustom', 'SelectProduct', {
-    content_ids: [product.id],
-    content_name: product.name,
-    content_category: product.category || 'NFC Smart Card',
-    currency,
-    value,
-  });
 }
 
 export function trackAddToCart(product: FunnelProductPayload) {
@@ -137,15 +168,6 @@ export function trackAddToCart(product: FunnelProductPayload) {
         quantity: qty,
       },
     ],
-  });
-
-  safeFbq('track', 'AddToCart', {
-    content_ids: [product.id],
-    content_name: product.name,
-    content_type: 'product',
-    currency,
-    value,
-    num_items: qty,
   });
 
   trackTikTokEvent('AddToCart', {
@@ -175,15 +197,6 @@ export function trackBeginCheckout(product: FunnelProductPayload, userMatch?: { 
         quantity: qty,
       },
     ],
-  });
-
-  safeFbq('track', 'InitiateCheckout', {
-    content_ids: [product.id],
-    content_name: product.name,
-    content_type: 'product',
-    currency,
-    value,
-    num_items: qty,
   });
 
   trackTikTokEvent(
@@ -218,14 +231,6 @@ export function trackAddPaymentInfo(product: FunnelProductPayload, paymentGatewa
         quantity: qty,
       },
     ],
-  });
-
-  safeFbq('track', 'AddPaymentInfo', {
-    content_ids: [product.id],
-    content_name: product.name,
-    content_type: 'product',
-    currency,
-    value,
   });
 }
 
@@ -265,19 +270,14 @@ export function trackVerifiedPurchase(params: {
     ],
   });
 
-  safeFbq(
-    'track',
-    'Purchase',
-    {
-      content_ids: [params.productId],
-      content_name: params.productName,
-      content_type: 'product',
-      currency,
-      value: params.value,
-      num_items: params.quantity,
-    },
-    { eventID: dedupKey }
-  );
+  trackFacebookPurchase({
+    transactionId: dedupKey,
+    value: params.value,
+    currency,
+    contentId: params.productId,
+    contentName: params.productName,
+    numItems: params.quantity,
+  });
 
   trackTikTokEvent(
     'CompletePayment',
@@ -301,25 +301,20 @@ export function trackVerifiedPurchase(params: {
 
 export function trackLogoUploaded(productId: string, fileType: string) {
   safeGtag('logo_uploaded', { product_id: productId, file_type: fileType });
-  safeFbq('trackCustom', 'LogoUploaded', { product_id: productId, file_type: fileType });
 }
 
 export function trackWhatsAppSupportClicked(source: string) {
   safeGtag('whatsapp_support_clicked', { source });
-  safeFbq('trackCustom', 'WhatsAppSupportClicked', { source });
 }
 
 export function trackFaqOpened(faqId: string, question: string) {
   safeGtag('faq_opened', { faq_id: faqId, question: question.slice(0, 100) });
-  safeFbq('trackCustom', 'FAQOpened', { faq_id: faqId });
 }
 
 export function trackDesignApprovalRequested(productId: string) {
   safeGtag('design_approval_requested', { product_id: productId });
-  safeFbq('trackCustom', 'DesignApprovalRequested', { product_id: productId });
 }
 
 export function trackCheckoutAbandoned(productId: string, step: number, valueNgn: number) {
   safeGtag('checkout_abandoned', { product_id: productId, step, currency: 'NGN', value: valueNgn });
-  safeFbq('trackCustom', 'CheckoutAbandoned', { product_id: productId, step, currency: 'NGN', value: valueNgn });
 }

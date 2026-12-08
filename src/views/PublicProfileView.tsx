@@ -22,6 +22,7 @@ import UniversalVideoPlayer from '../components/UniversalVideoPlayer';
 import { useCurrency } from '../context/CurrencyContext';
 import { formatCurrencyAmount } from '../utils/currency';
 import HolographicGalleryShowcase from '../components/HolographicGalleryShowcase';
+import { trackFacebookPurchase } from '../utils/conversionAnalytics';
 
 export default function PublicProfileView({ onNavigate, username, autoDownloadVCard }: { onNavigate?: (view: ViewState) => void, username?: string | null, autoDownloadVCard?: boolean }) {
   const { formatNgn, getCheckout } = useCurrency();
@@ -1134,6 +1135,14 @@ export default function PublicProfileView({ onNavigate, username, autoDownloadVC
                                     net_earnings: baseNgn * 0.95,
                                     reference: ref,
                                     status: 'success'
+                                  });
+                                  trackFacebookPurchase({
+                                    transactionId: ref,
+                                    value: prodCheckout.checkoutAmount,
+                                    currency: prodCheckout.checkoutCurrency,
+                                    contentId: String(p.id),
+                                    contentName: p.name,
+                                    numItems: 1,
                                   });
                                   toast.success('Payment complete! Reference: ' + ref + '. Accessing your purchased item...');
                                   if (p.file_url) {

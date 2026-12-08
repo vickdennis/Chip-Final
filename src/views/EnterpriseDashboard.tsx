@@ -12,6 +12,7 @@ import { formatCurrencyAmount } from '../utils/currency';
 import { toast } from '../components/Toast';
 import { extractAuthErrorMessage } from '../utils/authError';
 import { SeoHead } from '../components/seo/SeoHead';
+import { trackFacebookPurchase } from '../utils/conversionAnalytics';
 
 export default function EnterpriseDashboard({ onNavigate, isDarkMode, toggleDarkMode }: { onNavigate: (view: ViewState) => void, isDarkMode: boolean, toggleDarkMode: () => void }) {
   const { currency, formatNgn, getCheckout } = useCurrency();
@@ -296,7 +297,17 @@ export default function EnterpriseDashboard({ onNavigate, isDarkMode, toggleDark
                     },
                     title: 'CHIP NG — Enterprise Fleet Plan',
                     description: `Enterprise Organization Fleet Subscription (${formatCurrencyAmount(enterpriseCheckout.checkoutAmount, enterpriseCheckout.checkoutCurrency)}/mo)`,
-                    onSuccess: handleCreateEnterpriseSuccess,
+                    onSuccess: () => {
+                      trackFacebookPurchase({
+                        transactionId: txRef,
+                        value: enterpriseCheckout.checkoutAmount,
+                        currency: enterpriseCheckout.checkoutCurrency,
+                        contentId: 'enterprise_fleet',
+                        contentName: 'CHIP NG Enterprise Fleet Plan',
+                        numItems: 1,
+                      });
+                      handleCreateEnterpriseSuccess();
+                    },
                   });
                 } catch (err: any) {
                   toast.error(err?.message || 'Failed to open Paystack gateway');
@@ -658,6 +669,14 @@ export default function EnterpriseDashboard({ onNavigate, isDarkMode, toggleDark
                            title: 'CHIP NG — 10 Additional Seats',
                            description: 'Add 10 employee seats to enterprise organization',
                            onSuccess: async () => {
+                              trackFacebookPurchase({
+                                transactionId: txRef,
+                                value: seatsCheckout.checkoutAmount,
+                                currency: seatsCheckout.checkoutCurrency,
+                                contentId: 'enterprise_seats_10',
+                                contentName: 'CHIP NG — 10 Additional Enterprise Seats',
+                                numItems: 10,
+                              });
                               const { error } = await supabase.from('enterprises').update({
                                  total_seats: enterprise.total_seats + 10
                               }).eq('id', enterprise.id);

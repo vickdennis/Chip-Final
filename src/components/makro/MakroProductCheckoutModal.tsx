@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { ShopProduct } from './MakroShop';
 import { trackTikTokEvent } from '../../utils/tiktokPixel';
+import { trackFacebookPurchase } from '../../utils/conversionAnalytics';
 import { toast } from '../Toast';
 import { openPaystackPayment } from '../../utils/paystackClient';
 import InternationalPhoneInput from '../InternationalPhoneInput';
@@ -295,7 +296,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
         }),
       }).catch(() => {});
 
-      // 3. Track TikTok CompletePayment
+      // 3. Track TikTok CompletePayment & Facebook Purchase (Purchase only)
       trackTikTokEvent('CompletePayment', {
         content_type: 'product',
         content_name: product.name,
@@ -303,6 +304,15 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
         quantity: 1,
         value: checkout.checkoutAmount,
         currency: checkout.checkoutCurrency,
+      });
+
+      trackFacebookPurchase({
+        transactionId: refString,
+        value: checkout.checkoutAmount,
+        currency: checkout.checkoutCurrency,
+        contentId: product.id,
+        contentName: product.name,
+        numItems: 1,
       });
 
       toast.success('Payment verified! Your custom NFC card has entered production.');

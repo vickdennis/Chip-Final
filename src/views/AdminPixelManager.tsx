@@ -22,6 +22,7 @@ import {
   checkTikTokPixelStatus 
 } from '../utils/tiktokPixel';
 import { toast } from '../components/Toast';
+import { FACEBOOK_PIXEL_ID } from '../utils/conversionAnalytics';
 
 export default function AdminPixelManager() {
   const [pixelStatus, setPixelStatus] = useState<any>(null);
@@ -29,9 +30,10 @@ export default function AdminPixelManager() {
   const [testEventCode, setTestEventCode] = useState<string>('');
   const [metaPixelId, setMetaPixelId] = useState<string>(() => {
     if (typeof window !== 'undefined') {
-      return localStorage.getItem('chip_meta_pixel_id') || '102938475618293';
+      const saved = localStorage.getItem('chip_meta_pixel_id');
+      return saved && saved !== '102938475618293' ? saved : FACEBOOK_PIXEL_ID;
     }
-    return '102938475618293';
+    return FACEBOOK_PIXEL_ID;
   });
   const [logs, setLogs] = useState<Array<{ name: string; time: string; payload?: any; status?: string; capiStatus?: string }>>([]);
   const [lastTestedEvent, setLastTestedEvent] = useState<string | null>(null);
@@ -395,13 +397,35 @@ export default function AdminPixelManager() {
       {/* META PIXEL TAB */}
       {activeTab === 'meta' && (
         <div className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl p-6 sm:p-8 shadow-sm flex flex-col gap-6">
-          <div>
-            <h3 className="font-bold text-lg text-neutral-950 dark:text-white">
-              Meta / Facebook Pixel Configuration
-            </h3>
-            <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
-              Configure Meta Pixel ID to track Facebook & Instagram ad conversions alongside TikTok.
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="font-bold text-lg text-neutral-950 dark:text-white">
+                Meta / Facebook Pixel Configuration
+              </h3>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">
+                Active Pixel ID: <span className="font-mono font-bold text-neutral-900 dark:text-white">{FACEBOOK_PIXEL_ID}</span> — Event Code: <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">Purchase only</span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== 'undefined' && typeof (window as any).fbq === 'function') {
+                  (window as any).fbq('track', 'Purchase', {
+                    value: 35000,
+                    currency: 'NGN',
+                    content_name: 'Test NFC Card Purchase',
+                    content_type: 'product',
+                    num_items: 1,
+                  });
+                  toast.success('Dispatched Facebook Purchase test event (₦35,000 NGN).');
+                } else {
+                  toast.error('Facebook Pixel SDK (window.fbq) not loaded yet.');
+                }
+              }}
+              className="px-4 py-2 bg-[#16a34a] hover:bg-[#15803d] text-white rounded-full font-semibold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-sm self-start sm:self-auto"
+            >
+              <Play className="w-3.5 h-3.5" /> Test Purchase Event
+            </button>
           </div>
 
           <div className="max-w-xl flex flex-col gap-4">
@@ -412,7 +436,7 @@ export default function AdminPixelManager() {
               <div className="flex gap-2">
                 <input
                   type="text"
-                  placeholder="e.g. 192847192837461"
+                  placeholder={FACEBOOK_PIXEL_ID}
                   value={metaPixelId}
                   onChange={(e) => setMetaPixelId(e.target.value)}
                   className="flex-1 px-4 py-2.5 rounded-xl border border-neutral-200/80 dark:border-white/10 bg-neutral-50 dark:bg-[#151821] text-xs sm:text-sm font-mono text-neutral-950 dark:text-white outline-none focus:border-[#16a34a]"
@@ -440,7 +464,7 @@ export default function AdminPixelManager() {
             <div className="p-4 rounded-2xl bg-neutral-50 dark:bg-[#151821] border border-neutral-200/80 dark:border-white/10 text-xs text-neutral-600 dark:text-neutral-400 flex items-start gap-2.5">
               <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
               <span>
-                Dual-tracking active: All link-in-bio page views, buy box clicks, and Paystack checkouts broadcast both TikTok Pixel and Meta events synchronously.
+                Facebook Pixel {FACEBOOK_PIXEL_ID} is active globally with PageView base code and tracks completed Paystack checkouts with the Purchase event only.
               </span>
             </div>
           </div>

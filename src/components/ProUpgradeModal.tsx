@@ -20,6 +20,7 @@ import { supabase } from '../supabaseClient';
 import { toast } from './Toast';
 import { useCurrency } from '../context/CurrencyContext';
 import { formatCurrencyAmount } from '../utils/currency';
+import { trackFacebookPurchase } from '../utils/conversionAnalytics';
 
 interface ProUpgradeModalProps {
   isOpen: boolean;
@@ -97,6 +98,14 @@ export default function ProUpgradeModal({
         },
         onSuccess: async (res: any) => {
           const refStr = res?.reference || res?.trxref || proRef;
+          trackFacebookPurchase({
+            transactionId: refStr,
+            value: checkout.checkoutAmount,
+            currency: checkout.checkoutCurrency,
+            contentId: billingCycle === 'annual' ? 'chip_pro_annual' : 'chip_pro_monthly',
+            contentName: `CHIP NG Pro Subscription (${billingCycle === 'annual' ? 'Annual Plan' : 'Monthly Plan'})`,
+            numItems: 1,
+          });
           const targetId = profile?.id;
           if (targetId) {
             await supabase.from('profiles').update({

@@ -25,6 +25,7 @@ import { formatCurrencyAmount, getInternationalShippingNgn } from '../utils/curr
 import { WORLD_COUNTRIES } from '../utils/countryData';
 import { CurrencySelector } from '../components/CurrencySelector';
 import { SeoHead } from '../components/seo/SeoHead';
+import { trackFacebookPurchase } from '../utils/conversionAnalytics';
 
 export const SOCIAL_PLATFORMS = SOCIAL_PLATFORMS_CONFIG;
 
@@ -1695,7 +1696,15 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                                 reference: ref,
                                 status: 'success'
                               });
-                              toast.success('Payment complete! We will process your NFC card order shortly.');
+                                toast.success('Payment complete! We will process your NFC card order shortly.');
+                                trackFacebookPurchase({
+                                  transactionId: ref,
+                                  value: cardCheckout.checkoutAmount,
+                                  currency: cardCheckout.checkoutCurrency,
+                                  contentId: selectedNfcCard.id,
+                                  contentName: selectedNfcCard.name,
+                                  numItems: 1,
+                                });
                               
                               const message = `*New NFC Card Order from ${checkoutName} (${checkoutPhone})*\n\n*Item:* ${selectedNfcCard.name} (${formatCurrencyAmount(cardCheckout.checkoutAmount, cardCheckout.checkoutCurrency)})\n*Delivery Country:* ${countryObj.name}\n*Delivery Address:* ${checkoutAddress}\n*Reference:* ${ref}`;
                               const waUrl = `https://wa.me/2348100764154?text=${encodeURIComponent(message)}`;
@@ -2749,6 +2758,14 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                                         console.error("Failed to record verification purchase", e);
                                       }
                                     }
+                                    trackFacebookPurchase({
+                                      transactionId: refStr,
+                                      value: verifyCheckout.checkoutAmount,
+                                      currency: verifyCheckout.checkoutCurrency,
+                                      contentId: 'verification_badge',
+                                      contentName: `Verification Badge (${verificationMonths} month${verificationMonths > 1 ? 's' : ''})`,
+                                      numItems: 1,
+                                    });
                                     toast.success('Payment successful! You are now verified.');
                                   },
                                 });
