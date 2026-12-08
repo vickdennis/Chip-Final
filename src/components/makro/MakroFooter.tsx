@@ -296,12 +296,6 @@ export const MakroFooter: React.FC<MakroFooterProps> = ({ onNavigate }) => {
               {item.label}
             </a>
           ))}
-          <a href="/llms.txt" className="hover:text-neutral-950 dark:hover:text-white transition-colors font-mono">
-            llms.txt
-          </a>
-          <a href="/sitemap.xml" className="hover:text-neutral-950 dark:hover:text-white transition-colors font-mono">
-            sitemap.xml
-          </a>
         </nav>
 
         {/* Bottom Bar */}
