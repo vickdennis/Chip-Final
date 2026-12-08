@@ -1009,7 +1009,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
                         : `DHL Express Worldwide (${deliveryCountryObj.name}):`}
                     </span>
                     <span className="font-bold text-emerald-600 dark:text-emerald-400">
-                      {shippingNgn === 0 ? 'FREE' : formatNgn(shippingNgn)}
+                      {shippingNgn === 0 ? '-' : formatNgn(shippingNgn)}
                     </span>
                   </div>
 
