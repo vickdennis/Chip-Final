@@ -297,14 +297,24 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
       }).catch(() => {});
 
       // 3. Track TikTok CompletePayment & Facebook Purchase (Purchase only)
-      trackTikTokEvent('CompletePayment', {
-        content_type: 'product',
-        content_name: product.name,
-        content_id: product.id,
-        quantity: 1,
-        value: checkout.checkoutAmount,
-        currency: checkout.checkoutCurrency,
-      });
+      trackTikTokEvent(
+        'CompletePayment',
+        {
+          event_id: refString,
+          content_type: 'product',
+          content_name: product.name,
+          content_id: product.id,
+          quantity: 1,
+          value: checkout.checkoutAmount,
+          currency: checkout.checkoutCurrency,
+        },
+        {
+          user: {
+            email: email.trim(),
+            phone: whatsapp,
+          },
+        }
+      );
 
       trackFacebookPurchase({
         transactionId: refString,
@@ -330,6 +340,24 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
     setErrorMessage(null);
 
     const txRef = `CHIP-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+
+    trackTikTokEvent(
+      'InitiateCheckout',
+      {
+        content_type: 'product',
+        content_id: product.id,
+        content_name: product.name,
+        quantity: 1,
+        value: checkout.checkoutAmount,
+        currency: checkout.checkoutCurrency,
+      },
+      {
+        user: {
+          email: email.trim(),
+          phone: whatsapp,
+        },
+      }
+    );
 
     try {
       await openPaystackPayment({

@@ -172,7 +172,7 @@ export default function AdminPixelManager() {
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl p-5 shadow-sm">
               <span className="text-xs font-semibold text-neutral-400 uppercase tracking-wider block mb-1">
-                Buy-Card Pixel ID
+                TikTok Pixel ID
               </span>
               <div className="flex items-center justify-between gap-2 mt-1">
                 <span className="text-sm font-mono font-bold text-neutral-950 dark:text-white truncate">
@@ -186,7 +186,7 @@ export default function AdminPixelManager() {
                   {copiedId ? <Check className="w-4 h-4 text-emerald-500" /> : <Copy className="w-4 h-4" />}
                 </button>
               </div>
-              <span className="text-[11px] text-neutral-400 mt-1 block">Scoped to /buy-card</span>
+              <span className="text-[11px] text-emerald-600 dark:text-emerald-400 mt-1 block font-medium">Active Sitewide</span>
             </div>
 
             <div className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl p-5 shadow-sm">
@@ -205,7 +205,7 @@ export default function AdminPixelManager() {
                   <>
                     <AlertCircle className="w-4 h-4 text-amber-500" />
                     <span className="text-xs font-bold text-amber-600 dark:text-amber-400">
-                      Idle outside /buy-card
+                      Not initialized yet
                     </span>
                   </>
                 )}

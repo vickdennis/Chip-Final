@@ -5855,7 +5855,7 @@ Ref: ${payment_reference}`,
     res.json({
       configured: hasAccessToken,
       pixel_id: pixelId,
-      scoped_route: '/buy-card',
+      scoped_route: '/*',
     });
   });
 
@@ -5907,7 +5907,7 @@ Ref: ${payment_reference}`,
         event_time: Math.floor(Date.now() / 1000),
         user: userPayload,
         page: {
-          url: url ? String(url) : 'https://www.chipng.com/buy-card',
+          url: url ? String(url) : 'https://www.chipng.com/',
           ...(referrer ? { referrer: String(referrer) } : {}),
         },
       };

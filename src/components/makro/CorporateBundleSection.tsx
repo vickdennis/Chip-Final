@@ -32,6 +32,7 @@ import { WORLD_COUNTRIES } from '../../utils/countryData';
 import { formatCurrencyAmount } from '../../utils/currency';
 import { CurrencySelector } from '../CurrencySelector';
 import { trackFacebookPurchase } from '../../utils/conversionAnalytics';
+import { trackTikTokEvent } from '../../utils/tiktokPixel';
 
 interface CorporateBundleSectionProps {
   onNavigate?: (view: ViewState) => void;
@@ -137,6 +138,24 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
           contentName: `Corporate Fleet Bundle (10 PVC + 1 CEO Metal - ${companyName})`,
           numItems: 11,
         });
+        trackTikTokEvent(
+          'CompletePayment',
+          {
+            event_id: refString,
+            content_type: 'product',
+            content_id: 'corporate_fleet_bundle',
+            content_name: `Corporate Fleet Bundle (10 PVC + 1 CEO Metal - ${companyName})`,
+            quantity: 11,
+            value: checkout.checkoutAmount,
+            currency: checkout.checkoutCurrency,
+          },
+          {
+            user: {
+              email: email.trim(),
+              phone: phone.trim(),
+            },
+          }
+        );
         toast.success(`Payment verified! Reference: ${refString}. Our executive onboarding concierge will reach out via WhatsApp immediately.`);
       },
       onClose: () => {

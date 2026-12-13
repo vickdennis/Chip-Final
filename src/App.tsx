@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import LandingView from './views/LandingView';
 import LoginView from './views/LoginView';
 import UserDashboard from './views/UserDashboard';
@@ -24,6 +24,7 @@ import { supabase } from './supabaseClient';
 import { ToastContainer } from './components/Toast';
 import { extractUsernameFromPath } from './utils/usernameHelper';
 import { CurrencyProvider } from './context/CurrencyContext';
+import { initTikTokPixel, trackTikTokPageView } from './utils/tiktokPixel';
 
 export type ViewState = 
   | 'landing' 
@@ -251,6 +252,17 @@ export default function App() {
   const [currentView, setCurrentView] = useState<ViewState>(initialRoute.view);
   const [publicUsername, setPublicUsername] = useState<string | null>(initialRoute.publicUsername);
   const [blogSlug, setBlogSlug] = useState<string | null>(initialRoute.blogSlug);
+  const hasTrackedInitialTikTokRouteRef = useRef(false);
+
+  // Sync TikTok Pixel on initial boot and fire PageView on SPA route transitions
+  useEffect(() => {
+    if (!hasTrackedInitialTikTokRouteRef.current) {
+      hasTrackedInitialTikTokRouteRef.current = true;
+      initTikTokPixel();
+      return;
+    }
+    trackTikTokPageView();
+  }, [currentView, publicUsername, blogSlug, commercialSlug]);
 
   const [autoDownloadVCard, setAutoDownloadVCard] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;

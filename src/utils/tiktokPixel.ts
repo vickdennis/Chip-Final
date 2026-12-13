@@ -1,4 +1,4 @@
-// TikTok Pixel & Events API utility (scoped specifically to /buy-card funnel)
+// TikTok Pixel & Events API utility (active sitewide)
 export const TIKTOK_PIXEL_ID = 'DBTOMKRC77U4UD9J3JI0';
 
 export interface TikTokEventRecord {
@@ -110,7 +110,7 @@ const dispatchServerEvent = async (
 };
 
 /**
- * Dynamically bootstraps the TikTok Pixel SDK exclusively on /buy-card (or when forced in Admin Pixel Tester).
+ * Dynamically bootstraps the TikTok Pixel SDK sitewide (and safely syncs if index.html already initialized it).
  * Idempotent: safe to call multiple times across re-renders.
  */
 export const initTikTokPixel = (
@@ -121,15 +121,12 @@ export const initTikTokPixel = (
     return { initialized: false, skipped: true };
   }
 
-  if (!options?.force && !isBuyCardRoute()) {
-    return { initialized: false, skipped: true };
-  }
-
   window.__tiktokPixelBootstrapped = window.__tiktokPixelBootstrapped || {};
   const alreadyBootstrapped = Boolean(window.__tiktokPixelBootstrapped[pixelId]);
+  const alreadyLoadedInDom = Boolean(window.ttq && window.ttq._i?.[pixelId]);
 
   try {
-    if (!window.ttq || !window.ttq._i?.[pixelId]) {
+    if (!alreadyLoadedInDom) {
       const w = window as any;
       const d = document;
       const t = 'ttq';
@@ -201,14 +198,29 @@ export const initTikTokPixel = (
 
     window.__tiktokPixelBootstrapped[pixelId] = true;
 
-    if (options?.sendPageView !== false && !alreadyBootstrapped) {
+    if (alreadyLoadedInDom && !alreadyBootstrapped) {
+      window.__tiktokPixelEvents = window.__tiktokPixelEvents || [];
+      if (window.__tiktokPixelEvents.length === 0) {
+        const initEventId = generateEventId('PageView');
+        const initRecord: TikTokEventRecord = {
+          event: 'PageView',
+          event_id: initEventId,
+          params: { path: window.location.pathname, source: 'base_script' },
+          timestamp: new Date().toLocaleTimeString(),
+          status: 'dispatched',
+          capiStatus: 'pending',
+        };
+        window.__tiktokPixelEvents.unshift(initRecord);
+        void dispatchServerEvent('PageView', initEventId, { content_name: document.title || 'CHIP NG' }, options, initRecord);
+      }
+    } else if (options?.sendPageView !== false && !alreadyBootstrapped) {
       trackTikTokPageView({
         force: options?.force,
         test_event_code: options?.test_event_code,
       });
     }
 
-    return { initialized: true, alreadyLoaded: alreadyBootstrapped };
+    return { initialized: true, alreadyLoaded: alreadyBootstrapped || alreadyLoadedInDom };
   } catch (err) {
     console.warn('[TikTok Pixel] Initialization skipped:', err);
     return { initialized: false };
@@ -223,10 +235,6 @@ export const trackTikTokEvent = (
 ) => {
   if (typeof window === 'undefined') {
     return { success: false, skipped: true };
-  }
-
-  if (!options?.force && !isBuyCardRoute()) {
-    return { success: false, skipped: true, reason: 'Scoped to /buy-card' };
   }
 
   initTikTokPixel(TIKTOK_PIXEL_ID, { force: options?.force, sendPageView: false });
@@ -276,10 +284,6 @@ export const trackTikTokEvent = (
 export const trackTikTokPageView = (options?: TikTokTrackOptions) => {
   if (typeof window === 'undefined') {
     return { success: false, skipped: true };
-  }
-
-  if (!options?.force && !isBuyCardRoute()) {
-    return { success: false, skipped: true, reason: 'Scoped to /buy-card' };
   }
 
   initTikTokPixel(TIKTOK_PIXEL_ID, { force: options?.force, sendPageView: false });
