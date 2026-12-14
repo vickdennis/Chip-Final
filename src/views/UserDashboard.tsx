@@ -7,7 +7,7 @@ import { openPaystackPayment } from '../utils/paystackClient';
 import { QRCodeSVG } from 'qrcode.react';
 import Cropper from 'react-easy-crop';
 import getCroppedImg from '../utils/cropImage';
-import { Bell, Save, CreditCard, Eye, UserCircle, Upload, Trash2, Link, GripVertical, Plus, Globe, AtSign, Rss, Calendar, QrCode, Download, Settings, Loader2, MapPin, Phone, Mail, Share, Shield, Activity, Wallet, Camera, AlertTriangle, X, SmartphoneNfc , LogOut, Pencil, User, Users, UserCheck, Check, Heart, ShoppingBag, Home, RotateCw, ZoomIn, ZoomOut, RefreshCw, Maximize2, Gift, Coins, Award, Sparkles, Percent, ArrowUpRight, Landmark, CheckCircle, Copy, ExternalLink, Sun, Moon, Crown, Video } from 'lucide-react';
+import { Bell, Save, CreditCard, Eye, UserCircle, Upload, Trash2, Link, GripVertical, Plus, Globe, AtSign, Rss, Calendar, QrCode, Download, Settings, Loader2, MapPin, Phone, Mail, Share, Shield, Activity, Wallet, Camera, AlertTriangle, X, SmartphoneNfc , LogOut, Pencil, User, Users, UserCheck, Check, Heart, ShoppingBag, Home, RotateCw, ZoomIn, ZoomOut, RefreshCw, Maximize2, Gift, Coins, Award, Sparkles, Percent, ArrowUpRight, Landmark, CheckCircle, Copy, ExternalLink, Sun, Moon, Crown, Video, Search, Navigation } from 'lucide-react';
 import BrandLogo from '../components/BrandLogo';
 import { FaXTwitter, FaGithub, FaLinkedin, FaInstagram, FaFacebook, FaYoutube, FaTwitch, FaTiktok, FaSnapchat, FaPinterest, FaReddit, FaDiscord, FaSlack, FaTelegram, FaWhatsapp, FaWeixin, FaLine, FaMedium, FaDribbble, FaBehance, FaFigma, FaDev, FaProductHunt, FaStackOverflow, FaGitlab, FaBitbucket, FaSpotify, FaSoundcloud, FaPatreon, FaPaypal } from 'react-icons/fa6';
 import { SiBuymeacoffee, SiSubstack, SiApplemusic, SiVenmo } from 'react-icons/si';
@@ -26,6 +26,7 @@ import { WORLD_COUNTRIES } from '../utils/countryData';
 import { CurrencySelector } from '../components/CurrencySelector';
 import { SeoHead } from '../components/seo/SeoHead';
 import { trackFacebookPurchase } from '../utils/conversionAnalytics';
+import LocationMap, { DEFAULT_MAP_CENTER } from '../components/LocationMap';
 
 export const SOCIAL_PLATFORMS = SOCIAL_PLATFORMS_CONFIG;
 
@@ -437,6 +438,114 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
   const [setupStep, setSetupStep] = useState(1);
   const [savingContactDetails, setSavingContactDetails] = useState(false);
   const [contactSavedFeedback, setContactSavedFeedback] = useState(false);
+  const [locationSearching, setLocationSearching] = useState(false);
+  const [locationResults, setLocationResults] = useState<Array<{ display_name: string; lat: number; lon: number }>>([]);
+
+  const handleSearchLocation = async () => {
+    const query = (profile?.address || '').trim();
+    if (!query) {
+      toast.info('Type a city, street, or landmark first to search on the map.');
+      return;
+    }
+    setLocationSearching(true);
+    setLocationResults([]);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(query)}&limit=5`
+      );
+      if (!res.ok) throw new Error('Location lookup failed');
+      const items = await res.json();
+      if (!Array.isArray(items) || items.length === 0) {
+        toast.info('No exact address match found. Click anywhere on the map to drop your pin.');
+      } else if (items.length === 1) {
+        const hit = items[0];
+        const lat = parseFloat(hit.lat);
+        const lng = parseFloat(hit.lon);
+        setProfile((prev: any) => ({
+          ...prev,
+          address: hit.display_name || prev?.address,
+          latitude: lat,
+          longitude: lng,
+        }));
+        toast.success('Map pin updated to matching address.');
+      } else {
+        setLocationResults(
+          items.map((it: any) => ({
+            display_name: it.display_name,
+            lat: parseFloat(it.lat),
+            lon: parseFloat(it.lon),
+          }))
+        );
+      }
+    } catch {
+      toast.info('Could not reach address lookup. You can click directly on the map to place your pin.');
+    } finally {
+      setLocationSearching(false);
+    }
+  };
+
+  const handleUseCurrentGpsLocation = () => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      toast.error('Geolocation is not supported in this browser.');
+      return;
+    }
+    setLocationSearching(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = Number(pos.coords.latitude.toFixed(6));
+        const lng = Number(pos.coords.longitude.toFixed(6));
+        let resolvedAddress: string | undefined;
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}`
+          );
+          if (res.ok) {
+            const data = await res.json();
+            if (data?.display_name) resolvedAddress = data.display_name;
+          }
+        } catch {}
+        setProfile((prev: any) => ({
+          ...prev,
+          latitude: lat,
+          longitude: lng,
+          address: prev?.address?.trim() ? prev.address : (resolvedAddress || prev?.address || ''),
+        }));
+        setLocationSearching(false);
+        toast.success('GPS location pinned on map!');
+      },
+      () => {
+        setLocationSearching(false);
+        toast.error('Location permission denied. Click on the map to drop your pin manually.');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handleMapPinChange = async ({ lat, lng }: { lat: number; lng: number }) => {
+    const roundedLat = Number(lat.toFixed(6));
+    const roundedLng = Number(lng.toFixed(6));
+    setProfile((prev: any) => ({
+      ...prev,
+      latitude: roundedLat,
+      longitude: roundedLng,
+    }));
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${roundedLat}&lon=${roundedLng}`
+      );
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.display_name) {
+          setProfile((prev: any) => {
+            if (!prev?.address || !String(prev.address).trim()) {
+              return { ...prev, address: data.display_name };
+            }
+            return prev;
+          });
+        }
+      }
+    } catch {}
+  };
 
   const handleSaveContactDetails = async () => {
     setSavingContactDetails(true);
@@ -449,20 +558,38 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
         return;
       }
 
+      const cleanAddress = profile?.address ? String(profile.address).trim() : null;
+      const latNum = typeof profile?.latitude === 'number' && Number.isFinite(profile.latitude) ? profile.latitude : null;
+      const lngNum = typeof profile?.longitude === 'number' && Number.isFinite(profile.longitude) ? profile.longitude : null;
+
+      try {
+        const locCache = JSON.stringify({ address: cleanAddress, latitude: latNum, longitude: lngNum });
+        localStorage.setItem(`chipng_location_${targetId}`, locCache);
+        if (profile?.username) {
+          localStorage.setItem(`chipng_location_${String(profile.username).toLowerCase()}`, locCache);
+        }
+      } catch {}
+
       // 1. Direct authenticated Supabase update
       let sbSuccess = false;
       try {
         const updatePayload: any = {
           contact_email: profile?.contact_email ? String(profile.contact_email).trim() : null,
           phone_number: profile?.phone_number ? String(profile.phone_number).trim() : null,
-          address: profile?.address ? String(profile.address).trim() : null,
-          is_whatsapp: profile?.is_whatsapp ?? true
+          address: cleanAddress,
+          is_whatsapp: profile?.is_whatsapp ?? true,
+          ...(latNum !== null && lngNum !== null ? { latitude: latNum, longitude: lngNum } : {})
         };
         let { error } = await supabase.from('profiles').update(updatePayload).eq('id', targetId);
 
-        if (error && (error.message.includes('is_whatsapp') || error.message.includes('schema cache'))) {
-          delete updatePayload.is_whatsapp;
-          const retry = await supabase.from('profiles').update(updatePayload).eq('id', targetId);
+        if (error && (error.message.includes('latitude') || error.message.includes('longitude') || error.message.includes('is_whatsapp') || error.message.includes('schema cache'))) {
+          delete updatePayload.latitude;
+          delete updatePayload.longitude;
+          let retry = await supabase.from('profiles').update(updatePayload).eq('id', targetId);
+          if (retry.error && (retry.error.message.includes('is_whatsapp') || retry.error.message.includes('schema cache'))) {
+            delete updatePayload.is_whatsapp;
+            retry = await supabase.from('profiles').update(updatePayload).eq('id', targetId);
+          }
           error = retry.error;
         }
 
@@ -471,7 +598,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
         console.warn('Direct client Supabase contact update warning:', err);
       }
 
-      // 2. Resilient server proxy sync
+      // 2. Resilient server proxy sync (persists coordinates + address cleanly)
       let apiSuccess = false;
       try {
         const res = await fetch('/api/profile/contact-details', {
@@ -479,10 +606,13 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             profile_id: targetId,
+            username: profile?.username || null,
             contact_email: profile?.contact_email ? String(profile.contact_email).trim() : null,
             phone_number: profile?.phone_number ? String(profile.phone_number).trim() : null,
-            address: profile?.address ? String(profile.address).trim() : null,
-            is_whatsapp: profile?.is_whatsapp ?? true
+            address: cleanAddress,
+            is_whatsapp: profile?.is_whatsapp ?? true,
+            latitude: latNum,
+            longitude: lngNum,
           })
         });
         if (res.ok) apiSuccess = true;
@@ -493,7 +623,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
       if (sbSuccess || apiSuccess) {
         setContactSavedFeedback(true);
         setTimeout(() => setContactSavedFeedback(false), 4000);
-        toast.success('Contact details saved to Supabase successfully!');
+        toast.success('Contact & location details saved successfully!');
       } else {
         toast.error('Failed to save contact details. Please check your connection.');
       }
@@ -914,6 +1044,23 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
           profileData = { ...profileData, ...updatesToSave };
         }
 
+        // Hydrate saved coordinates if stored in SQLite / localStorage fallback
+        if (profileData.latitude == null || profileData.longitude == null) {
+          try {
+            const locRes = await fetch(`/api/profile/${encodeURIComponent(profileData.id)}/location`);
+            if (locRes.ok) {
+              const locJson = await locRes.json();
+              if (typeof locJson?.latitude === 'number' && typeof locJson?.longitude === 'number') {
+                profileData.latitude = locJson.latitude;
+                profileData.longitude = locJson.longitude;
+              }
+              if (!profileData.address && locJson?.address) {
+                profileData.address = locJson.address;
+              }
+            }
+          } catch {}
+        }
+
         setProfile({ ...profileData, email: user.email, is_verified: isVerified, is_admin: isAdminUser });
         if (profileData.cover_image_url) setCoverUrl(profileData.cover_image_url);
       } else {
@@ -1078,6 +1225,23 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
         profileError = retryRes.error;
       }
       if (profileError) throw profileError;
+
+      // Also persist pinned map coordinates if present
+      if (profile.latitude != null || profile.longitude != null || profile.address) {
+        fetch('/api/profile/contact-details', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            profile_id: user.id,
+            username: profilePayload.username,
+            contact_email: profilePayload.contact_email,
+            phone_number: profilePayload.phone_number,
+            address: profilePayload.address,
+            latitude: typeof profile.latitude === 'number' ? profile.latitude : null,
+            longitude: typeof profile.longitude === 'number' ? profile.longitude : null,
+          })
+        }).catch(() => {});
+      }
 
       // Also persist intro video to SQLite and localStorage so it is 100% saved
       if (profile.intro_video_url && profile.username) {
@@ -2622,15 +2786,100 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                         </label>
                       </div>
                     </div>
-                    <div className="space-y-2 md:col-span-2">
-                      <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Office / City Address</label>
-                      <input 
-                        type="text" 
-                        value={profile.address || ''}
-                        onChange={(e) => setProfile({ ...profile, address: e.target.value })}
-                        placeholder="Victoria Island, Lagos, Nigeria"
-                        className="w-full px-4 py-3 bg-neutral-50 dark:bg-[#151821] border border-neutral-200/80 dark:border-white/10 rounded-xl focus:border-[#16a34a] focus:ring-2 focus:ring-[#16a34a]/50 outline-none transition-all text-sm font-medium text-neutral-900 dark:text-white"
+                    <div className="space-y-3 md:col-span-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">
+                          Office / City Address &amp; Map Location
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            onClick={handleUseCurrentGpsLocation}
+                            disabled={locationSearching}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#151821] hover:border-[#16a34a]/50 text-[11px] font-semibold text-neutral-700 dark:text-neutral-200 cursor-pointer transition-colors disabled:opacity-50"
+                          >
+                            <Navigation className="w-3 h-3 text-[#16a34a]" />
+                            <span>Use My GPS</span>
+                          </button>
+                          {typeof profile.latitude === 'number' && typeof profile.longitude === 'number' && (
+                            <button
+                              type="button"
+                              onClick={() => setProfile({ ...profile, latitude: null, longitude: null })}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border border-neutral-200 dark:border-white/10 text-[11px] font-medium text-neutral-500 hover:text-rose-500 cursor-pointer transition-colors"
+                            >
+                              Reset Pin
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input 
+                          type="text" 
+                          value={profile.address || ''}
+                          onChange={(e) => setProfile({ ...profile, address: e.target.value })}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              handleSearchLocation();
+                            }
+                          }}
+                          placeholder="Victoria Island, Lagos, Nigeria"
+                          className="flex-1 px-4 py-3 bg-neutral-50 dark:bg-[#151821] border border-neutral-200/80 dark:border-white/10 rounded-xl focus:border-[#16a34a] focus:ring-2 focus:ring-[#16a34a]/50 outline-none transition-all text-sm font-medium text-neutral-900 dark:text-white"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleSearchLocation}
+                          disabled={locationSearching}
+                          className="px-4 py-3 rounded-xl bg-neutral-950 dark:bg-white text-white dark:text-neutral-950 font-bold text-xs flex items-center justify-center gap-1.5 hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50 shrink-0"
+                        >
+                          {locationSearching ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                          <span>Find on Map</span>
+                        </button>
+                      </div>
+
+                      {locationResults.length > 0 && (
+                        <div className="rounded-xl border border-neutral-200 dark:border-white/10 bg-white dark:bg-[#151821] divide-y divide-neutral-100 dark:divide-white/5 overflow-hidden shadow-md">
+                          {locationResults.map((item, idx) => (
+                            <button
+                              key={`${item.lat}-${item.lon}-${idx}`}
+                              type="button"
+                              onClick={() => {
+                                setProfile({
+                                  ...profile,
+                                  address: item.display_name,
+                                  latitude: item.lat,
+                                  longitude: item.lon,
+                                });
+                                setLocationResults([]);
+                              }}
+                              className="w-full px-3.5 py-2.5 text-left text-xs hover:bg-[#16a34a]/10 flex items-start gap-2 text-neutral-800 dark:text-neutral-200 cursor-pointer transition-colors"
+                            >
+                              <MapPin className="w-3.5 h-3.5 text-[#16a34a] shrink-0 mt-0.5" />
+                              <span className="line-clamp-2">{item.display_name}</span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
+                      <LocationMap
+                        editable
+                        longitude={typeof profile.longitude === 'number' ? profile.longitude : DEFAULT_MAP_CENTER[0]}
+                        latitude={typeof profile.latitude === 'number' ? profile.latitude : DEFAULT_MAP_CENTER[1]}
+                        zoom={11}
+                        height={300}
+                        popupTitle={profile.full_name || profile.username || 'Your Location'}
+                        popupSubtitle={profile.address || 'Click or drag marker to pin location'}
+                        onLocationChange={handleMapPinChange}
                       />
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">
+                        <span>Click anywhere on the map, drag the green marker, or use the GPS button to set your public profile pin.</span>
+                        <span className="font-mono font-semibold text-neutral-700 dark:text-neutral-300">
+                          {(typeof profile.latitude === 'number' ? profile.latitude : DEFAULT_MAP_CENTER[1]).toFixed(4)}° N,{' '}
+                          {(typeof profile.longitude === 'number' ? profile.longitude : DEFAULT_MAP_CENTER[0]).toFixed(4)}° E
+                        </span>
+                      </div>
                     </div>
 
                     {/* Dedicated Contact Details Save Bar */}

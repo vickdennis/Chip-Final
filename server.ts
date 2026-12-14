@@ -96,6 +96,16 @@ try {
       updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
     )
   `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS profile_locations (
+      profile_id TEXT PRIMARY KEY,
+      username TEXT,
+      address TEXT,
+      latitude REAL,
+      longitude REAL,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
 } catch(e) {}
 
 db.exec(`
@@ -1099,30 +1109,67 @@ async function startServer() {
     }
   });
 
-  // Dedicated Contact Details Supabase Persistence Endpoint
+  // Dedicated Contact Details & Map Location Dual Persistence Endpoint
   app.post('/api/profile/contact-details', async (req, res) => {
     try {
-      const { profile_id, contact_email, phone_number, address, is_whatsapp } = req.body;
+      const { profile_id, username, contact_email, phone_number, address, is_whatsapp, latitude, longitude } = req.body;
       if (!profile_id) {
         return res.status(400).json({ error: 'profile_id required' });
+      }
+
+      const cleanAddress = address ? String(address).trim() : null;
+      const parsedLat = typeof latitude === 'number' && Number.isFinite(latitude) ? latitude : null;
+      const parsedLng = typeof longitude === 'number' && Number.isFinite(longitude) ? longitude : null;
+      const cleanUsername = username ? String(username).replace(/^@/, '').toLowerCase().trim() : null;
+
+      try {
+        db.prepare(`
+          INSERT INTO profile_locations (profile_id, username, address, latitude, longitude, updated_at)
+          VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT(profile_id) DO UPDATE SET
+            username = COALESCE(excluded.username, profile_locations.username),
+            address = excluded.address,
+            latitude = excluded.latitude,
+            longitude = excluded.longitude,
+            updated_at = CURRENT_TIMESTAMP
+        `).run(String(profile_id), cleanUsername, cleanAddress, parsedLat, parsedLng);
+      } catch (locErr) {
+        console.warn('[SQLite Profile Location Sync Warning]', locErr);
       }
 
       const supabase = getSupabase();
       const updateData: any = {
         contact_email: contact_email ? String(contact_email).trim() : null,
         phone_number: phone_number ? String(phone_number).trim() : null,
-        address: address ? String(address).trim() : null
+        address: cleanAddress
       };
       if (typeof is_whatsapp === 'boolean') {
         updateData.is_whatsapp = is_whatsapp;
       }
+      if (parsedLat !== null && parsedLng !== null) {
+        updateData.latitude = parsedLat;
+        updateData.longitude = parsedLng;
+      }
 
       let { error: sbErr } = await supabase.from('profiles').update(updateData).eq('id', profile_id);
 
-      // Fallback if is_whatsapp column does not yet exist in PostgreSQL schema
-      if (sbErr && sbErr.message && (sbErr.message.includes('is_whatsapp') || sbErr.message.includes('schema cache'))) {
-        delete updateData.is_whatsapp;
-        const retry = await supabase.from('profiles').update(updateData).eq('id', profile_id);
+      // Fallback if optional columns (is_whatsapp, latitude, longitude) do not yet exist in PostgreSQL schema
+      if (
+        sbErr &&
+        sbErr.message &&
+        (sbErr.message.includes('is_whatsapp') ||
+          sbErr.message.includes('latitude') ||
+          sbErr.message.includes('longitude') ||
+          sbErr.message.includes('schema cache') ||
+          sbErr.message.includes('column'))
+      ) {
+        delete updateData.latitude;
+        delete updateData.longitude;
+        let retry = await supabase.from('profiles').update(updateData).eq('id', profile_id);
+        if (retry.error && (retry.error.message.includes('is_whatsapp') || retry.error.message.includes('schema cache'))) {
+          delete updateData.is_whatsapp;
+          retry = await supabase.from('profiles').update(updateData).eq('id', profile_id);
+        }
         sbErr = retry.error;
       }
 
@@ -1135,6 +1182,46 @@ async function startServer() {
       res.json({ success: true, supabase_error: sbErr?.message || null });
     } catch (err: any) {
       console.error('Profile contact details update error:', err);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Dedicated Location Lookup Endpoint (username or profile_id)
+  app.get('/api/profile/:identifier/location', async (req, res) => {
+    try {
+      const cleanId = req.params.identifier.replace(/^@/, '').trim();
+      const lowerId = cleanId.toLowerCase();
+      let row = db
+        .prepare('SELECT profile_id, username, address, latitude, longitude FROM profile_locations WHERE profile_id = ? OR LOWER(username) = ?')
+        .get(cleanId, lowerId) as any;
+
+      if (!row) {
+        try {
+          const supabase = getSupabase();
+          const { data: prof } = await supabase
+            .from('profiles')
+            .select('id, username, address')
+            .or(`id.eq.${cleanId},username.ilike.${lowerId}`)
+            .maybeSingle();
+          if (prof) {
+            row = {
+              profile_id: prof.id,
+              username: prof.username,
+              address: prof.address || null,
+              latitude: (prof as any).latitude ?? null,
+              longitude: (prof as any).longitude ?? null,
+            };
+          }
+        } catch (e) {}
+      }
+
+      res.json({
+        success: true,
+        address: row?.address || null,
+        latitude: typeof row?.latitude === 'number' ? row.latitude : null,
+        longitude: typeof row?.longitude === 'number' ? row.longitude : null,
+      });
+    } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
   });

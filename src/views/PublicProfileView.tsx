@@ -23,6 +23,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import { formatCurrencyAmount } from '../utils/currency';
 import HolographicGalleryShowcase from '../components/HolographicGalleryShowcase';
 import { trackFacebookPurchase } from '../utils/conversionAnalytics';
+import LocationMap, { DEFAULT_MAP_CENTER } from '../components/LocationMap';
 
 export default function PublicProfileView({ onNavigate, username, autoDownloadVCard }: { onNavigate?: (view: ViewState) => void, username?: string | null, autoDownloadVCard?: boolean }) {
   const { formatNgn, getCheckout } = useCurrency();
@@ -246,6 +247,42 @@ export default function PublicProfileView({ onNavigate, username, autoDownloadVC
               }
             }
           } catch (e) {}
+        }
+      }
+
+      // Hydrate saved map coordinates (SQLite endpoint or localStorage fallback)
+      if (profileData && (profileData.latitude == null || profileData.longitude == null)) {
+        const targetIdOrUser = profileData.id || profileData.username || effectiveUsername;
+        try {
+          const localLoc =
+            localStorage.getItem(`chipng_location_${profileData.id}`) ||
+            (profileData.username ? localStorage.getItem(`chipng_location_${String(profileData.username).toLowerCase()}`) : null);
+          if (localLoc) {
+            const parsedLoc = JSON.parse(localLoc);
+            if (typeof parsedLoc?.latitude === 'number' && typeof parsedLoc?.longitude === 'number') {
+              profileData.latitude = parsedLoc.latitude;
+              profileData.longitude = parsedLoc.longitude;
+            }
+            if (!profileData.address && parsedLoc?.address) {
+              profileData.address = parsedLoc.address;
+            }
+          }
+        } catch {}
+
+        if ((profileData.latitude == null || profileData.longitude == null) && targetIdOrUser) {
+          try {
+            const locRes = await fetch(`/api/profile/${encodeURIComponent(targetIdOrUser)}/location`);
+            if (locRes.ok) {
+              const locJson = await locRes.json();
+              if (typeof locJson?.latitude === 'number' && typeof locJson?.longitude === 'number') {
+                profileData.latitude = locJson.latitude;
+                profileData.longitude = locJson.longitude;
+              }
+              if (!profileData.address && locJson?.address) {
+                profileData.address = locJson.address;
+              }
+            }
+          } catch {}
         }
       }
 
@@ -967,17 +1004,55 @@ export default function PublicProfileView({ onNavigate, username, autoDownloadVC
               );
             })()}
 
-            {profile?.address && (
-              <div className={`w-full ${cardBgClass} ${cardBorderClass} border p-4 flex items-center gap-4 rounded-xl mb-8`}>
-                <div className={`w-10 h-10 ${cardBgClass} text-current rounded-lg flex items-center justify-center shrink-0`} style={{ backgroundColor: enterpriseColor || undefined }}>
-                  <MapPin className="w-4 h-4" />
+            {(profile?.address || (typeof profile?.latitude === 'number' && typeof profile?.longitude === 'number')) && (() => {
+              const hasCoords =
+                typeof profile?.latitude === 'number' &&
+                Number.isFinite(profile.latitude) &&
+                typeof profile?.longitude === 'number' &&
+                Number.isFinite(profile.longitude);
+              const displayLat = hasCoords ? Number(profile.latitude) : DEFAULT_MAP_CENTER[1];
+              const displayLng = hasCoords ? Number(profile.longitude) : DEFAULT_MAP_CENTER[0];
+              const mapsHref = hasCoords
+                ? `https://www.google.com/maps/search/?api=1&query=${displayLat},${displayLng}`
+                : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(profile.address)}`;
+
+              return (
+                <div className={`w-full ${cardBgClass} ${cardBorderClass} border p-4 flex flex-col gap-3 rounded-xl mb-8`}>
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className={`w-10 h-10 ${cardBgClass} text-current rounded-lg flex items-center justify-center shrink-0`} style={{ backgroundColor: enterpriseColor || undefined }}>
+                        <MapPin className="w-4 h-4" />
+                      </div>
+                      <div className="flex flex-col min-w-0">
+                        <span className="font-mono text-[10px] uppercase tracking-wider opacity-60 font-bold">Location</span>
+                        <span className="font-sans text-[14px] text-current font-semibold break-words">
+                          {profile.address || `${displayLat.toFixed(4)}° N, ${displayLng.toFixed(4)}° E`}
+                        </span>
+                      </div>
+                    </div>
+                    <a
+                      href={mapsHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="shrink-0 inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-current/15 text-[11px] font-bold hover:opacity-80 transition-opacity"
+                    >
+                      <span>Directions</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  </div>
+
+                  <LocationMap
+                    longitude={displayLng}
+                    latitude={displayLat}
+                    zoom={11}
+                    height={260}
+                    popupTitle={profile.full_name || profile.username || 'Location'}
+                    popupSubtitle={profile.address || `${displayLat.toFixed(4)}° N, ${displayLng.toFixed(4)}° E`}
+                    className="border-current/10"
+                  />
                 </div>
-                <div className="flex flex-col">
-                  <span className="font-mono text-[10px] uppercase tracking-wider opacity-60 font-bold">Location</span>
-                  <span className="font-sans text-[14px] text-current font-semibold">{profile.address}</span>
-                </div>
-              </div>
-            )}
+              );
+            })()}
 
             {profile?.calendar_link && profile?.show_availability !== false && (
               <a 
