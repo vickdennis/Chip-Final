@@ -3931,9 +3931,9 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
         </div>
       )}
       
-        {/* Floating Expanding Pill Capsule Bottom Navigation Bar - Matching IMG_4551 */}
+        {/* Floating Rounded Capsule Bottom Navigation Bar (IMG_4662 style in CHIPNG brand green) */}
         <nav
-          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-[#090A0E]/95 backdrop-blur-xl border border-white/[0.08] rounded-full p-1.5 shadow-[0_14px_45px_rgba(0,0,0,0.65)] flex items-center gap-1.5 sm:gap-2 max-w-[calc(100vw-1.5rem)] overflow-x-auto no-scrollbar"
+          className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-white/95 dark:bg-[#111318]/95 backdrop-blur-xl border border-neutral-200/80 dark:border-white/10 rounded-[30px] p-2 sm:p-2.5 shadow-[0_14px_40px_rgba(0,0,0,0.12)] dark:shadow-[0_16px_45px_rgba(0,0,0,0.65)] flex items-center gap-0.5 sm:gap-1.5 max-w-[calc(100vw-1rem)] overflow-x-auto no-scrollbar"
           aria-label="Dashboard bottom navigation"
         >
           {[
@@ -3973,39 +3973,48 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
             const isActive = activeTab === tab.id;
             const Icon = tab.icon;
             return (
-              <motion.button
+              <button
                 key={tab.id}
                 type="button"
-                layout
-                transition={{ type: 'spring', stiffness: 420, damping: 32 }}
                 onClick={() => setActiveTab(tab.id as any)}
-                className={`h-11 sm:h-12 rounded-full flex items-center shrink-0 cursor-pointer relative transition-colors ${
+                className={`relative min-w-[54px] sm:min-w-[78px] px-2 sm:px-3.5 py-2 sm:py-2.5 rounded-[22px] flex flex-col items-center justify-center shrink-0 cursor-pointer transition-colors group ${
                   isActive
-                    ? 'bg-[#15171F] border border-white/[0.09] pl-1.5 pr-4 gap-2.5 shadow-sm'
-                    : 'w-11 sm:w-12 justify-center bg-[#15171F] hover:bg-[#1D202A] border border-white/[0.04] text-[#8E93A2] hover:text-white group'
+                    ? 'text-[#16a34a] dark:text-[#22c55e]'
+                    : 'text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100/80 dark:hover:bg-white/[0.05]'
                 }`}
                 title={tab.label}
                 aria-label={tab.label}
                 aria-current={isActive ? 'page' : undefined}
               >
-                {isActive ? (
-                  <>
-                    <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#87EF6A] text-[#090A0E] flex items-center justify-center shrink-0 shadow-[0_2px_10px_rgba(135,239,106,0.3)]">
-                      <Icon className="w-4 h-4 sm:w-[18px] sm:h-[18px] stroke-[2.25]" />
-                    </span>
-                    <span className="text-xs sm:text-sm font-semibold text-white tracking-tight whitespace-nowrap">
-                      {tab.label}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Icon className="w-[18px] h-[18px] sm:w-5 sm:h-5 text-[#8E93A2] group-hover:text-white transition-colors" />
-                    {tab.badge && (
-                      <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#87EF6A] ring-2 ring-[#15171F] animate-pulse" />
-                    )}
-                  </>
+                {isActive && (
+                  <motion.span
+                    layoutId="userDashboardBottomNavActivePill"
+                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                    className="absolute inset-0 rounded-[22px] bg-[#16a34a]/12 dark:bg-[#16a34a]/20 border border-[#16a34a]/15 dark:border-[#16a34a]/25"
+                  />
                 )}
-              </motion.button>
+                <span className="relative z-10 flex items-center justify-center">
+                  <Icon
+                    className={`w-5 h-5 sm:w-[22px] sm:h-[22px] transition-colors ${
+                      isActive
+                        ? 'text-[#16a34a] dark:text-[#22c55e] stroke-[2]'
+                        : 'text-neutral-800 dark:text-neutral-300 group-hover:text-neutral-950 dark:group-hover:text-white stroke-[1.8]'
+                    }`}
+                  />
+                  {tab.badge && (
+                    <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-[#16a34a] ring-2 ring-white dark:ring-[#111318] animate-pulse" />
+                  )}
+                </span>
+                <span
+                  className={`relative z-10 mt-1 text-[10px] sm:text-[11px] leading-none tracking-tight whitespace-nowrap transition-colors ${
+                    isActive
+                      ? 'font-bold text-[#16a34a] dark:text-[#22c55e]'
+                      : 'font-semibold text-neutral-600 dark:text-neutral-400 group-hover:text-neutral-900 dark:group-hover:text-white'
+                  }`}
+                >
+                  {tab.label}
+                </span>
+              </button>
             );
           })}
         </nav>
