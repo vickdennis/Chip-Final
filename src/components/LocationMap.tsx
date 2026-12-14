@@ -1,10 +1,31 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 
 export const DEFAULT_MAP_CENTER: [number, number] = [3.3792, 6.5244]; // Lagos, Nigeria [lng, lat]
 export const DEFAULT_MAP_ZOOM = 11;
 export const OPENFREEMAP_LIBERTY_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+
+const RASTER_FALLBACK_STYLE: maplibregl.StyleSpecification = {
+  version: 8,
+  sources: {
+    osm: {
+      type: 'raster',
+      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+      tileSize: 256,
+      attribution: '© OpenStreetMap contributors',
+    },
+  },
+  layers: [
+    {
+      id: 'osm-tiles',
+      type: 'raster',
+      source: 'osm',
+      minzoom: 0,
+      maxzoom: 19,
+    },
+  ],
+};
 
 export interface LocationMapProps {
   longitude?: number | null;
@@ -43,6 +64,18 @@ function createPopupContent(title?: string, subtitle?: string): HTMLElement {
   return wrapper;
 }
 
+function configureMapLibreWorker() {
+  if (typeof window === 'undefined') return;
+  try {
+    const workerUrl = `${window.location.origin}/maplibre-gl-worker.mjs`;
+    if (typeof maplibregl.setWorkerUrl === 'function') {
+      maplibregl.setWorkerUrl(workerUrl);
+    }
+  } catch (err) {
+    console.warn('[LocationMap] Could not configure worker URL:', err);
+  }
+}
+
 export const LocationMap: React.FC<LocationMapProps> = ({
   longitude,
   latitude,
@@ -58,8 +91,12 @@ export const LocationMap: React.FC<LocationMapProps> = ({
   const mapRef = useRef<maplibregl.Map | null>(null);
   const markerRef = useRef<maplibregl.Marker | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
+  const usedFallbackRef = useRef(false);
   const onLocationChangeRef = useRef(onLocationChange);
   onLocationChangeRef.current = onLocationChange;
+
+  const [isMapLoaded, setIsMapLoaded] = useState(false);
+  const [mapError, setMapError] = useState<string | null>(null);
 
   const resolvedLng =
     typeof longitude === 'number' && Number.isFinite(longitude) ? longitude : DEFAULT_MAP_CENTER[0];
@@ -70,12 +107,24 @@ export const LocationMap: React.FC<LocationMapProps> = ({
     const container = containerRef.current;
     if (!container || mapRef.current) return;
 
-    const map = new maplibregl.Map({
-      container,
-      style: OPENFREEMAP_LIBERTY_STYLE,
-      center: [resolvedLng, resolvedLat],
-      zoom,
-    });
+    configureMapLibreWorker();
+    container.innerHTML = '';
+    usedFallbackRef.current = false;
+    setMapError(null);
+
+    let map: maplibregl.Map;
+    try {
+      map = new maplibregl.Map({
+        container,
+        style: OPENFREEMAP_LIBERTY_STYLE,
+        center: [resolvedLng, resolvedLat],
+        zoom,
+      });
+    } catch (err: any) {
+      console.error('[LocationMap] Failed to initialize WebGL map:', err);
+      setMapError('Interactive map requires WebGL support.');
+      return;
+    }
 
     map.addControl(new maplibregl.NavigationControl(), 'top-right');
 
@@ -101,10 +150,36 @@ export const LocationMap: React.FC<LocationMapProps> = ({
     markerRef.current = marker;
     popupRef.current = popup;
 
+    const forceResize = () => {
+      try {
+        map.resize();
+      } catch {}
+    };
+
     map.on('load', () => {
-      map.resize();
-      if (popupTitle || popupSubtitle) {
+      setIsMapLoaded(true);
+      forceResize();
+      if ((popupTitle || popupSubtitle) && !popup.isOpen()) {
         marker.togglePopup();
+      }
+    });
+
+    map.once('render', () => {
+      setIsMapLoaded(true);
+    });
+
+    map.on('error', (e: any) => {
+      const msg = String(e?.error?.message || '');
+      console.warn('[LocationMap] Map error:', e?.error || e);
+      // Only fall back to OSM raster tiles if OpenFreeMap style/glyphs itself failed to load
+      if (
+        !usedFallbackRef.current &&
+        (msg.includes('Failed to fetch') || msg.includes('styles/liberty') || msg.includes('NetworkError'))
+      ) {
+        usedFallbackRef.current = true;
+        try {
+          map.setStyle(RASTER_FALLBACK_STYLE);
+        } catch {}
       }
     });
 
@@ -132,15 +207,18 @@ export const LocationMap: React.FC<LocationMapProps> = ({
       });
     }
 
+    const rafId = requestAnimationFrame(forceResize);
+    const timeoutId = window.setTimeout(forceResize, 300);
+
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => {
-        map.resize();
-      });
+      resizeObserver = new ResizeObserver(forceResize);
       resizeObserver.observe(container);
     }
 
     return () => {
+      cancelAnimationFrame(rafId);
+      window.clearTimeout(timeoutId);
       resizeObserver?.disconnect();
       marker.remove();
       map.remove();
@@ -148,7 +226,7 @@ export const LocationMap: React.FC<LocationMapProps> = ({
       markerRef.current = null;
       popupRef.current = null;
     };
-    // Initialize map once with initial center/zoom/editable props
+    // Initialize map once per editable mode
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editable]);
 
@@ -184,15 +262,28 @@ export const LocationMap: React.FC<LocationMapProps> = ({
 
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-2xl border border-neutral-200/80 dark:border-white/10 bg-neutral-100 dark:bg-[#151821] ${className}`}
+      className={`relative w-full overflow-hidden rounded-2xl border border-neutral-200/80 dark:border-white/10 bg-[#f8f4f0] dark:bg-[#151821] ${className}`}
       style={{ height: resolvedHeight, minHeight: '260px' }}
     >
       <div
         ref={containerRef}
-        className="w-full h-full"
-        style={{ height: resolvedHeight, minHeight: '260px', width: '100%' }}
+        className="relative w-full h-full"
+        style={{ position: 'relative', height: resolvedHeight, minHeight: '260px', width: '100%' }}
         aria-label={popupTitle ? `Map showing ${popupTitle}` : 'Interactive location map'}
       />
+
+      {!isMapLoaded && !mapError && (
+        <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-neutral-100/70 dark:bg-[#151821]/70 text-xs font-medium text-neutral-600 dark:text-neutral-300">
+          Loading map...
+        </div>
+      )}
+
+      {mapError && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 p-4 text-center bg-neutral-100 dark:bg-[#151821] text-xs text-neutral-600 dark:text-neutral-300">
+          <span className="font-semibold">{mapError}</span>
+          <span>{popupSubtitle || `${resolvedLat.toFixed(4)}° N, ${resolvedLng.toFixed(4)}° E`}</span>
+        </div>
+      )}
     </div>
   );
 };

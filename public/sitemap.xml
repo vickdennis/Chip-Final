@@ -252,6 +252,12 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://www.chipng.com/@chipng</loc>
+    <lastmod>2026-12-14</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.75</priority>
+  </url>
+  <url>
     <loc>https://www.chipng.com/@yemialdar</loc>
     <lastmod>2026-12-14</lastmod>
     <changefreq>weekly</changefreq>
@@ -302,12 +308,6 @@
   <url>
     <loc>https://www.chipng.com/@asikaebuka60</loc>
     <lastmod>2026-11-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.75</priority>
-  </url>
-  <url>
-    <loc>https://www.chipng.com/@chipng</loc>
-    <lastmod>2026-11-29</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.75</priority>
   </url>
