@@ -94,8 +94,20 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
 
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const [isCrmModalOpen, setIsCrmModalOpen] = useState(false);
-  const [crmWebhookUrl, setCrmWebhookUrl] = useState(profile?.crm_webhook_url || '');
-  const [crmProvider, setCrmProvider] = useState<'zapier' | 'hubspot' | 'salesforce' | 'make' | 'notion' | 'webhook'>((profile?.crm_provider as any) || 'zapier');
+  const [crmWebhookUrl, setCrmWebhookUrl] = useState(() => {
+    if (profile?.crm_webhook_url) return profile.crm_webhook_url;
+    try {
+      const saved = profile?.id ? localStorage.getItem(`chipng_crm_${profile.id}`) : null;
+      return saved ? (JSON.parse(saved).crm_webhook_url || '') : '';
+    } catch { return ''; }
+  });
+  const [crmProvider, setCrmProvider] = useState<'zapier' | 'hubspot' | 'salesforce' | 'make' | 'notion' | 'webhook'>(() => {
+    if (profile?.crm_provider) return profile.crm_provider as any;
+    try {
+      const saved = profile?.id ? localStorage.getItem(`chipng_crm_${profile.id}`) : null;
+      return saved ? (JSON.parse(saved).crm_provider || 'zapier') : 'zapier';
+    } catch { return 'zapier'; }
+  });
   const [crmAutoSync, setCrmAutoSync] = useState(profile?.crm_sync_enabled !== false);
   const [syncingCrm, setSyncingCrm] = useState(false);
 
@@ -469,8 +481,18 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
   };
 
   const handleSyncToCrm = async () => {
-    if (!crmWebhookUrl.trim()) {
+    const cleanUrl = crmWebhookUrl.trim();
+    if (!cleanUrl) {
       toast.error('Please enter your Zapier, Make, HubSpot, or Webhook URL first.');
+      return;
+    }
+    try {
+      const parsed = new URL(cleanUrl);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        throw new Error('Invalid protocol');
+      }
+    } catch {
+      toast.error('Please enter a valid http:// or https:// webhook URL.');
       return;
     }
 
@@ -494,20 +516,29 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
       };
 
       try {
-        await fetch(crmWebhookUrl.trim(), {
+        await fetch(cleanUrl, {
           method: 'POST',
           mode: 'no-cors',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload)
         });
-      } catch (postErr) {}
+      } catch {}
 
       if (profile?.id) {
-        await supabase.from('profiles').update({
-          crm_webhook_url: crmWebhookUrl.trim(),
-          crm_provider: crmProvider,
-          crm_sync_enabled: crmAutoSync
-        }).eq('id', profile.id);
+        try {
+          localStorage.setItem(`chipng_crm_${profile.id}`, JSON.stringify({
+            crm_webhook_url: cleanUrl,
+            crm_provider: crmProvider,
+            crm_sync_enabled: crmAutoSync
+          }));
+        } catch {}
+        try {
+          await supabase.from('profiles').update({
+            crm_webhook_url: cleanUrl,
+            crm_provider: crmProvider,
+            crm_sync_enabled: crmAutoSync
+          }).eq('id', profile.id);
+        } catch {}
       }
 
       toast.success(`Synced ${leads.length} contacts to your ${crmProvider.toUpperCase()} endpoint!`);
@@ -563,6 +594,7 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
 
           <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
             <button
+              type="button"
               onClick={() => setIsAddModalOpen(true)}
               className="px-3.5 py-2 rounded-xl bg-[#16a34a] hover:bg-[#c5eb32] text-neutral-950 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
               title="Add a contact manually"
@@ -572,6 +604,7 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
             </button>
 
             <button
+              type="button"
               onClick={() => fetchLeads(true)}
               className="p-2 rounded-xl border border-neutral-200/80 dark:border-white/10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
               title="Refresh contacts"
@@ -580,6 +613,7 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
             </button>
 
             <button
+              type="button"
               onClick={exportCSV}
               disabled={leads.length === 0}
               className="px-3.5 py-2 rounded-xl border border-neutral-200/80 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/5 text-neutral-800 dark:text-neutral-200 disabled:opacity-40 disabled:cursor-not-allowed font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
@@ -589,6 +623,7 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 if (!isProActive) {
                   setIsUpgradeModalOpen(true);
@@ -682,6 +717,7 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
         {/* Status Filter Buttons */}
         <div className="inline-flex p-1 rounded-xl bg-neutral-100 dark:bg-white/5 border border-neutral-200/60 dark:border-white/10 w-full sm:w-auto">
           <button
+            type="button"
             onClick={() => setStatusFilter('all')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex-1 sm:flex-initial ${
               statusFilter === 'all'
@@ -692,6 +728,7 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
             All ({totalCount})
           </button>
           <button
+            type="button"
             onClick={() => setStatusFilter('new')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex-1 sm:flex-initial ${
               statusFilter === 'new'
@@ -702,6 +739,7 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
             New ({newCount})
           </button>
           <button
+            type="button"
             onClick={() => setStatusFilter('converted')}
             className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer flex-1 sm:flex-initial ${
               statusFilter === 'converted'
@@ -865,6 +903,7 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
                     )}
 
                     <button
+                      type="button"
                       onClick={() => downloadLeadVCard(lead)}
                       className="p-2 rounded-xl border border-neutral-200/80 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/5 text-neutral-700 dark:text-neutral-300 transition-colors cursor-pointer"
                       title="Save contact to phonebook (.vcf)"
@@ -873,6 +912,7 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
                     </button>
 
                     <button
+                      type="button"
                       onClick={() => handleUpdateStatus(lead.id, lead.status)}
                       className="px-3 py-2 rounded-xl border border-neutral-200/80 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/5 text-xs font-semibold text-neutral-700 dark:text-neutral-300 transition-colors cursor-pointer"
                       title={isConverted ? 'Mark as New' : 'Mark as Converted'}
@@ -1033,6 +1073,7 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
         <div className="fixed inset-0 z-[120] flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-in fade-in duration-150">
           <div className="bg-white dark:bg-[#12141A] border border-neutral-200/80 dark:border-white/15 rounded-3xl p-6 sm:p-8 w-full max-w-lg shadow-2xl relative text-neutral-900 dark:text-white max-h-[92vh] overflow-y-auto flex flex-col">
             <button
+              type="button"
               onClick={() => setIsCrmModalOpen(false)}
               className="absolute top-5 right-5 w-8 h-8 flex items-center justify-center rounded-full bg-neutral-100 dark:bg-white/10 hover:bg-neutral-200 dark:hover:bg-white/20 text-neutral-600 dark:text-white transition-colors cursor-pointer"
             >
@@ -1162,6 +1203,7 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
         defaultFeature="Automatic CRM Export"
         onSuccess={() => {
           fetchLeads();
+          setIsCrmModalOpen(true);
         }}
       />
     </div>

@@ -7,7 +7,7 @@ import { openPaystackPayment } from '../utils/paystackClient';
 import { QRCodeSVG } from 'qrcode.react';
 import Cropper from 'react-easy-crop';
 import getCroppedImg from '../utils/cropImage';
-import { Bell, Save, CreditCard, Eye, UserCircle, Upload, Trash2, Link, GripVertical, Plus, Globe, AtSign, Rss, Calendar, QrCode, Download, Settings, Loader2, MapPin, Phone, Mail, Share, Shield, Activity, Wallet, Camera, AlertTriangle, X, SmartphoneNfc , LogOut, Pencil, User, Users, UserCheck, Check, Heart, ShoppingBag, Home, RotateCw, ZoomIn, ZoomOut, RefreshCw, Maximize2, Gift, Coins, Award, Sparkles, Percent, ArrowUpRight, Landmark, CheckCircle, Copy, ExternalLink, Sun, Moon, Crown, Video, Search, Navigation } from 'lucide-react';
+import { Bell, Save, CreditCard, Eye, UserCircle, Upload, Trash2, Link, GripVertical, Plus, Globe, AtSign, Rss, Calendar, QrCode, Download, Settings, Loader2, MapPin, Phone, Mail, Share, Shield, Activity, Wallet, Camera, AlertTriangle, X, SmartphoneNfc , LogOut, Pencil, User, Users, UserCheck, Check, Heart, ShoppingBag, Home, RotateCw, ZoomIn, ZoomOut, RefreshCw, Maximize2, Gift, Coins, Award, Sparkles, Percent, ArrowUpRight, ArrowUp, ArrowDown, Landmark, CheckCircle, Copy, ExternalLink, Sun, Moon, Crown, Video, Search, Navigation } from 'lucide-react';
 import BrandLogo from '../components/BrandLogo';
 import { FaXTwitter, FaGithub, FaLinkedin, FaInstagram, FaFacebook, FaYoutube, FaTwitch, FaTiktok, FaSnapchat, FaPinterest, FaReddit, FaDiscord, FaSlack, FaTelegram, FaWhatsapp, FaWeixin, FaLine, FaMedium, FaDribbble, FaBehance, FaFigma, FaDev, FaProductHunt, FaStackOverflow, FaGitlab, FaBitbucket, FaSpotify, FaSoundcloud, FaPatreon, FaPaypal } from 'react-icons/fa6';
 import { SiBuymeacoffee, SiSubstack, SiApplemusic, SiVenmo } from 'react-icons/si';
@@ -63,16 +63,90 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
   const [leadsStats, setLeadsStats] = useState<{ total: number; newCount: number; convertedCount: number }>({ total: 0, newCount: 0, convertedCount: 0 });
   const [isUpgradeModalOpen, setIsUpgradeModalOpen] = useState(false);
   const [pendingCancelVerification, setPendingCancelVerification] = useState(false);
+  const [submittingVerification, setSubmittingVerification] = useState(false);
+  const [submittingCardOrder, setSubmittingCardOrder] = useState(false);
+  const [lastNfcWhatsappUrl, setLastNfcWhatsappUrl] = useState<string | null>(null);
+  const [headerAvatarFailed, setHeaderAvatarFailed] = useState(false);
+  const [draggedLinkIndex, setDraggedLinkIndex] = useState<number | null>(null);
+  const [proVersionTick, setProVersionTick] = useState(0);
 
   const isProActive = Boolean(
-    profile?.is_pro || 
-    profile?.is_admin || 
-    profile?.email === 'vickthor.dennis@gmail.com' ||
-    profile?.email === 'vickthorden@gmail.com' ||
-    profile?.pro_tier === 'pro' ||
-    profile?.pro_tier === 'enterprise' ||
-    (typeof window !== 'undefined' && profile?.username && localStorage.getItem(`chipng_pro_${profile.username}`) === 'true')
+    proVersionTick >= 0 && (
+      profile?.is_pro || 
+      profile?.is_admin || 
+      profile?.email === 'vickthor.dennis@gmail.com' ||
+      profile?.email === 'vickthorden@gmail.com' ||
+      profile?.pro_tier === 'pro' ||
+      profile?.pro_tier === 'enterprise' ||
+      (typeof window !== 'undefined' && profile?.username && localStorage.getItem(`chipng_pro_${profile.username}`) === 'true') ||
+      (typeof window !== 'undefined' && profile?.id && localStorage.getItem(`chipng_pro_${profile.id}`) === 'true')
+    )
   );
+
+  useEffect(() => {
+    const onProUpdated = () => {
+      setProVersionTick(t => t + 1);
+      setProfile((prev: any) => (prev ? { ...prev, is_pro: true, pro_tier: 'pro' } : prev));
+    };
+    window.addEventListener('chipng_pro_updated', onProUpdated);
+    return () => window.removeEventListener('chipng_pro_updated', onProUpdated);
+  }, []);
+
+  const copyToClipboard = async (text: string): Promise<boolean> => {
+    if (!text) return false;
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch {}
+    try {
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand('copy');
+      document.body.removeChild(textarea);
+      return copied;
+    } catch {
+      return false;
+    }
+  };
+
+  const uploadMediaWithFallback = async (file: File | Blob, storagePath: string, fileName: string): Promise<string> => {
+    const { error: uploadError } = await supabase.storage
+      .from('covers')
+      .upload(storagePath, file, { upsert: true });
+
+    if (!uploadError) {
+      const { data } = supabase.storage.from('covers').getPublicUrl(storagePath);
+      if (data?.publicUrl) return data.publicUrl;
+    }
+
+    const base64Data = await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => resolve(reader.result as string);
+      reader.onerror = () => reject(new Error('Failed to read image file'));
+      reader.readAsDataURL(file);
+    });
+
+    const res = await fetch('/api/upload', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ image: base64Data, filename: fileName })
+    });
+    if (res.ok) {
+      const upData = await res.json().catch(() => ({}));
+      if (upData?.url) return upData.url;
+    }
+    if (uploadError && !base64Data) {
+      throw uploadError;
+    }
+    return base64Data;
+  };
 
   // --- The Incentive: Referral & Affiliate State ---
   const [referralStats, setReferralStats] = useState<any>({
@@ -642,11 +716,11 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
   const hasAppearance = profile?.theme || profile?.bg_color;
   
   const setupSteps = [
-    { id: 1, name: 'Profile Basics', completed: hasBasicInfo, tab: 'profile' },
-    { id: 2, name: 'Contact Details', completed: hasContactInfo, tab: 'profile' },
-    { id: 3, name: 'Social Links', completed: hasSocialLinks, tab: 'profile' },
-    { id: 4, name: 'Featured Links', completed: hasFeaturedLinks, tab: 'profile' },
-    { id: 5, name: 'Appearance', completed: !!hasAppearance, tab: 'appearance' },
+    { id: 1, name: 'Profile Basics', completed: hasBasicInfo, tab: 'profile', anchor: 'profile-basics-section' },
+    { id: 2, name: 'Contact Details', completed: hasContactInfo, tab: 'profile', anchor: 'contact-details-section' },
+    { id: 3, name: 'Social Links', completed: hasSocialLinks, tab: 'social', anchor: 'social-channels-section' },
+    { id: 4, name: 'Featured Links', completed: hasFeaturedLinks, tab: 'profile', anchor: 'external-links-section' },
+    { id: 5, name: 'Appearance', completed: !!hasAppearance, tab: 'settings', anchor: 'appearance-section' },
   ];
   const completedSteps = setupSteps.filter(s => s.completed).length;
   const completionRate = Math.round((completedSteps / setupSteps.length) * 100);
@@ -800,6 +874,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
   const NotificationBell = () => (
     <div className="relative" ref={bellRef}>
       <button 
+        type="button"
         onClick={() => {
           setShowNotifications(!showNotifications);
         }}
@@ -823,6 +898,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
             </div>
             {unreadCount > 0 && (
               <button
+                type="button"
                 onClick={markAllAsRead}
                 className="text-[11px] font-semibold text-neutral-500 hover:text-neutral-950 dark:hover:text-white transition-colors cursor-pointer"
               >
@@ -855,6 +931,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                         </div>
                         {isUnread && (
                           <button
+                            type="button"
                             onClick={(e) => {
                               e.stopPropagation();
                               markOneAsRead(notif.id);
@@ -871,6 +948,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                       {notif.isSystem && (
                         <div className="mt-2.5 flex gap-2">
                           <button 
+                            type="button"
                             onClick={() => {
                               setActiveTab('nfc');
                               setTimeout(() => {
@@ -883,6 +961,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                             Order Now
                           </button>
                           <button 
+                            type="button"
                             onClick={() => setHasDismissedNfcPrompt(true)}
                             className="text-xs bg-neutral-100 dark:bg-white/10 text-neutral-700 dark:text-neutral-300 px-3 py-1 rounded-lg font-medium hover:bg-neutral-200 dark:hover:bg-white/20 cursor-pointer"
                           >
@@ -968,7 +1047,17 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
       const { data: socialData } = await supabase.from('social_links').select('*').eq('profile_id', user.id);
       const { data: productsData } = await supabase.from('products').select('*').eq('profile_id', user.id).order('created_at', { ascending: false });
       const { data: purchasesData } = await supabase.from('purchases').select('*').eq('seller_id', user.id).order('created_at', { ascending: false });
-      const { data: shopProductsData } = await supabase.from('products').select('*').is('profile_id', null).order('created_at', { ascending: false });
+      let { data: shopProductsData } = await supabase.from('products').select('*').is('profile_id', null).order('created_at', { ascending: false });
+      if (!shopProductsData || shopProductsData.length === 0) {
+        try {
+          const prodRes = await fetch('/api/products');
+          if (prodRes.ok) {
+            const prodJson = await prodRes.json().catch(() => null);
+            const fallbackList = Array.isArray(prodJson) ? prodJson : (prodJson?.products || []);
+            if (fallbackList.length > 0) shopProductsData = fallbackList;
+          }
+        } catch {}
+      }
 
       // Fetch views count from server profile analytics & local telemetry cache
       let viewsCount = 0;
@@ -1178,21 +1267,69 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
     }
   };
 
+  const persistLinksToSupabase = async (nextLinks: any[], successToast?: string): Promise<boolean> => {
+    try {
+      const { data: { user } } = await supabase.auth.getUser();
+      const targetId = user?.id || profile?.id;
+      if (!targetId) {
+        toast.error('Please sign in again to save links.');
+        return false;
+      }
+
+      const { error: delLinksError } = await supabase.from('links').delete().eq('profile_id', targetId);
+      if (delLinksError) throw delLinksError;
+
+      if (nextLinks.length > 0) {
+        const rows = nextLinks.map(({ id, created_at, ...l }: any, i: number) => ({
+          ...l,
+          profile_id: targetId,
+          position: i
+        }));
+        const { data: insertedLinks, error: insLinksError } = await supabase.from('links').insert(rows).select('*');
+        if (insLinksError) throw insLinksError;
+        if (insertedLinks) {
+          setLinks(insertedLinks);
+        }
+      }
+
+      if (successToast) toast.success(successToast);
+      return true;
+    } catch (err: any) {
+      console.error('Error syncing links:', err);
+      toast.error('Could not sync links to database: ' + (err?.message || 'Please retry'));
+      return false;
+    }
+  };
+
+  const handleMoveLink = async (index: number, direction: 'up' | 'down') => {
+    const targetIndex = direction === 'up' ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= links.length) return;
+    const reordered = [...links];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, moved);
+    setLinks(reordered);
+    await persistLinksToSupabase(reordered, 'Link order updated!');
+  };
+
   const handleSave = async () => {
     setSaving(true);
     try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      const targetId = user?.id || profile?.id;
+      if (!targetId) {
+        toast.error('Session expired. Please log in again to save changes.');
+        return;
+      }
 
       // Clean profile payload: only include valid columns in public.profiles table
       const profilePayload: any = {
-        id: user.id,
+        id: targetId,
         full_name: profile.full_name || '',
         username: profile.username ? String(profile.username).toLowerCase().replace(/[^a-z0-9_.-]/g, '') : null,
         headline: profile.headline || null,
         bio: profile.bio || '',
         cover_image_url: coverUrl || null,
-        contact_email: profile.contact_email || user.email || null,
+        contact_email: profile.contact_email || user?.email || null,
         phone_number: profile.phone_number || null,
         address: profile.address || null,
         booking_provider: profile.booking_provider || 'Calendly (Integrated)',
@@ -1217,13 +1354,43 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
         unlocked_themes: profile.unlocked_themes || []
       };
 
-      let { error: profileError } = await supabase.from('profiles').upsert(profilePayload);
-      if (profileError && (profileError.message?.includes('column') || (profileError as any).code === '42703')) {
-        // If Supabase table does not yet have intro_video_url or other new column, strip and retry
-        const { intro_video_url, intro_video_enabled, ...fallbackPayload } = profilePayload;
-        const retryRes = await supabase.from('profiles').upsert(fallbackPayload);
+      const optionalProfileColumns = [
+        'intro_video_url',
+        'intro_video_enabled',
+        'remove_branding',
+        'crm_sync_enabled',
+        'crm_webhook_url',
+        'crm_provider',
+        'pro_tier',
+        'unlocked_themes',
+        'is_pro',
+      ];
+
+      let payloadAttempt = { ...profilePayload };
+      let { error: profileError } = await supabase.from('profiles').upsert(payloadAttempt);
+
+      for (let attempt = 0; attempt < 4 && profileError; attempt++) {
+        const errMsg = String(profileError.message || '');
+        const errCode = String((profileError as any).code || '');
+        const isSchemaMismatch =
+          errMsg.includes('column') ||
+          errMsg.includes('schema cache') ||
+          errCode === '42703' ||
+          errCode === 'PGRST204';
+        if (!isSchemaMismatch) break;
+
+        let strippedAny = false;
+        for (const col of optionalProfileColumns) {
+          if (col in payloadAttempt && (errMsg.includes(col) || attempt >= 1)) {
+            delete payloadAttempt[col];
+            strippedAny = true;
+          }
+        }
+        if (!strippedAny) break;
+        const retryRes = await supabase.from('profiles').upsert(payloadAttempt);
         profileError = retryRes.error;
       }
+
       if (profileError) throw profileError;
 
       // Also persist pinned map coordinates if present
@@ -1232,7 +1399,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            profile_id: user.id,
+            profile_id: targetId,
             username: profilePayload.username,
             contact_email: profilePayload.contact_email,
             phone_number: profilePayload.phone_number,
@@ -1250,7 +1417,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
             intro_video_url: profile.intro_video_url,
             intro_video_enabled: profile.intro_video_enabled !== false
           }));
-          localStorage.setItem(`chipng_intro_video_${user.id}`, JSON.stringify({
+          localStorage.setItem(`chipng_intro_video_${targetId}`, JSON.stringify({
             intro_video_url: profile.intro_video_url,
             intro_video_enabled: profile.intro_video_enabled !== false
           }));
@@ -1260,29 +1427,32 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
             body: JSON.stringify({
               video_url: profile.intro_video_url,
               enabled: profile.intro_video_enabled !== false,
-              profile_id: user.id
+              profile_id: targetId
             })
           }).catch(() => {});
         } catch (e) {}
       }
 
-      const { error: delLinksError } = await supabase.from('links').delete().eq('profile_id', user.id);
+      const { error: delLinksError } = await supabase.from('links').delete().eq('profile_id', targetId);
       if (delLinksError) throw delLinksError;
 
       if (links.length > 0) {
-        const { error: insLinksError } = await supabase.from('links').insert(links.map(({ id, created_at, ...l }: any, i: number) => ({ ...l, profile_id: user.id, position: i })));
+        const { error: insLinksError } = await supabase.from('links').insert(links.map(({ id, created_at, ...l }: any, i: number) => ({ ...l, profile_id: targetId, position: i })));
         if (insLinksError) throw insLinksError;
       }
 
-      const { error: delSocialError } = await supabase.from('social_links').delete().eq('profile_id', user.id);
+      const { error: delSocialError } = await supabase.from('social_links').delete().eq('profile_id', targetId);
       if (delSocialError) throw delSocialError;
 
       if (socialLinks.length > 0) {
-        const { error: insSocialError } = await supabase.from('social_links').insert(socialLinks.map(({ id, created_at, ...s }: any) => ({ ...s, profile_id: user.id })));
-        if (insSocialError) throw insSocialError;
+        const validSocials = socialLinks.filter(s => s && (s.url || s.platform));
+        if (validSocials.length > 0) {
+          const { error: insSocialError } = await supabase.from('social_links').insert(validSocials.map(({ id, created_at, ...s }: any) => ({ ...s, profile_id: targetId })));
+          if (insSocialError) throw insSocialError;
+        }
       }
 
-      const existingProducts = await supabase.from('products').select('id').eq('profile_id', user.id);
+      const existingProducts = await supabase.from('products').select('id').eq('profile_id', targetId);
       const stateProductIds = products.map(p => p.id).filter(id => !id.startsWith('new_'));
       const toDelete = existingProducts.data?.filter(p => !stateProductIds.includes(p.id)).map(p => p.id) || [];
       if (toDelete.length > 0) {
@@ -1292,9 +1462,9 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
       if (products.length > 0) {
         const productsToUpsert = products.map(({ id, created_at, ...p }: any) => {
           if (id && id.toString().startsWith('new_')) {
-            return { ...p, profile_id: user.id };
+            return { ...p, profile_id: targetId };
           }
-          return { id, ...p, profile_id: user.id };
+          return { id, ...p, profile_id: targetId };
         });
         const { error: upsertProductsError } = await supabase.from('products').upsert(productsToUpsert);
         if (upsertProductsError) throw upsertProductsError;
@@ -1303,7 +1473,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
       toast.success('Changes saved successfully!');
     } catch (error: any) {
       console.error('Error saving: ', error);
-      toast.error('Error saving changes: ' + error.message);
+      toast.error('Error saving changes: ' + (error?.message || 'Please try again'));
     } finally {
       setSaving(false);
     }
@@ -1492,16 +1662,17 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
         <div className="flex items-center justify-between gap-3 pb-4 mb-4 border-b border-neutral-200/60 dark:border-white/10">
           <div className="flex items-center gap-2.5">
             <button
+              type="button"
               onClick={() => onNavigate('public-profile', profile?.username)}
               className="w-9 h-9 rounded-full border border-neutral-300 dark:border-white/15 overflow-hidden bg-neutral-200 dark:bg-neutral-800 shrink-0 shadow-xs focus:outline-none cursor-pointer group"
               title="Preview Public Profile"
             >
-              {profile?.avatar_url || profile?.cover_image_url ? (
+              {!headerAvatarFailed && (profile?.avatar_url || profile?.cover_image_url) ? (
                 <img
                   src={profile.avatar_url || profile.cover_image_url}
                   alt={profile.full_name || 'User'}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                  onError={(e) => { (e.target as HTMLElement).style.display = 'none'; }}
+                  onError={() => setHeaderAvatarFailed(true)}
                 />
               ) : (
                 <div className="w-full h-full flex items-center justify-center font-bold text-xs uppercase bg-neutral-900 text-white dark:bg-white dark:text-neutral-950">
@@ -1524,6 +1695,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
           <div className="flex items-center gap-2">
             {profile?.username && (
               <button
+                type="button"
                 onClick={() => onNavigate('public-profile', profile.username)}
                 className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-neutral-200/80 dark:border-white/10 bg-white dark:bg-white/5 hover:bg-neutral-100 dark:hover:bg-white/10 text-neutral-800 dark:text-neutral-200 font-semibold text-xs transition-all cursor-pointer shadow-xs"
                 title="Preview Public Link-in-Bio"
@@ -1534,6 +1706,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
             )}
 
             <button
+              type="button"
               onClick={toggleDarkMode}
               className="w-8 h-8 rounded-full border border-neutral-200/80 dark:border-white/10 flex items-center justify-center text-neutral-700 dark:text-neutral-300 hover:bg-neutral-100 dark:hover:bg-white/10 transition-colors cursor-pointer bg-white dark:bg-white/5 shadow-xs"
               title={isDarkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
@@ -1545,6 +1718,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
 
             {profile?.is_admin && (
               <button
+                type="button"
                 onClick={() => onNavigate('admin-dashboard')}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-[#16a34a] hover:bg-[#15803d] text-white border border-[#16a34a]/40 shadow-xs transition-all cursor-pointer shrink-0"
                 title="Open Super Admin Dashboard"
@@ -1572,6 +1746,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
               </div>
             </div>
             <button 
+              type="button"
               onClick={() => markAllAsRead()}
               className="text-xs bg-white dark:bg-[#111318] text-neutral-700 dark:text-neutral-200 hover:text-neutral-950 dark:hover:text-white px-3 py-1.5 rounded-xl border border-neutral-300/80 dark:border-white/10 shrink-0 cursor-pointer font-medium transition-colors"
             >
@@ -1615,6 +1790,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
 
             {profile?.is_admin && (
               <button
+                type="button"
                 onClick={() => onNavigate('admin-dashboard')}
                 className="self-start sm:self-auto inline-flex items-center gap-2 px-4 py-2 rounded-full text-xs font-bold bg-[#16a34a] hover:bg-[#15803d] text-white border border-[#16a34a]/40 shadow-xs transition-all cursor-pointer shrink-0"
                 title="Open Super Admin Dashboard"
@@ -1670,10 +1846,10 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
               onLeadsChange={(stats) => setLeadsStats(stats)}
             />
           </div>
-        ) : profile && activeTab === 'nfc' ? (
+        ) : profile && (activeTab === 'nfc' || activeTab === 'buy-nfc' || activeTab === 'shop') ? (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
             <div className="xl:col-span-12 flex flex-col gap-8">
-              <section className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl shadow-sm overflow-hidden flex flex-col">
+              <section id="nfc-section" className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl shadow-sm overflow-hidden flex flex-col">
                 <div className="border-b border-neutral-100 dark:border-white/5 p-6 flex flex-wrap justify-between items-center gap-3 bg-neutral-50/50 dark:bg-white/[0.02]">
                   <div>
                     <h3 className="font-bold text-base text-neutral-950 dark:text-white tracking-tight">Order NFC Smart Card</h3>
@@ -1800,10 +1976,15 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                   <button
                     type="button"
                     onClick={async () => {
-                      if (!checkoutName || !checkoutPhone || !checkoutAddress || !selectedNfcCard) {
+                      if (!selectedNfcCard) {
+                        toast.error('Please select an NFC card model first.');
+                        return;
+                      }
+                      if (!checkoutName.trim() || !checkoutPhone.trim() || !checkoutAddress.trim()) {
                         toast.error('Please fill in your name, WhatsApp phone, and delivery address.');
                         return;
                       }
+                      setSubmittingCardOrder(true);
                       const txRef = `SHOP_${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
                       const countryObj = WORLD_COUNTRIES.find(c => c.code === checkoutCountry) || WORLD_COUNTRIES[0];
                       const shippingFeeNgn = getInternationalShippingNgn(checkoutCountry, Number(selectedNfcCard?.price || 0));
@@ -1816,36 +1997,38 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                           currency: cardCheckout.checkoutCurrency,
                           customer: {
                             email: profile.contact_email || profile.email || 'user@example.com',
-                            name: checkoutName,
-                            phone_number: checkoutPhone,
+                            name: checkoutName.trim(),
+                            phone_number: checkoutPhone.trim(),
                           },
                           title: `CHIP NG — ${selectedNfcCard.name}`,
-                          description: `NFC Smart Card Order for ${checkoutName} (${countryObj.name})`,
+                          description: `NFC Smart Card Order for ${checkoutName.trim()} (${countryObj.name})`,
                           meta: {
                             product_id: selectedNfcCard.id,
                             delivery_country: countryObj.name,
-                            delivery_address: `${checkoutAddress}, ${countryObj.name}`,
+                            delivery_address: `${checkoutAddress.trim()}, ${countryObj.name}`,
                             base_ngn_total: totalNgn,
                             referrer: (typeof window !== 'undefined' ? localStorage.getItem('chipng_referrer') : null) || undefined,
+                          },
+                          onClose: () => {
+                            setSubmittingCardOrder(false);
                           },
                           onSuccess: async (response: any) => {
                             const ref = response?.reference || response?.trxref || response?.tx_ref || response?.transaction_id || txRef;
                             try {
-                              // Verify on server to attribute 10% cash commission if referred
                               fetch(`/api/paystack/verify-ref/${encodeURIComponent(ref)}`, {
                                 method: 'POST',
                                 headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({
-                                  name: checkoutName,
+                                  name: checkoutName.trim(),
                                   email: profile.contact_email || profile.email || 'customer@chipng.com',
-                                  phone: checkoutPhone,
+                                  phone: checkoutPhone.trim(),
                                   card_type: selectedNfcCard.name,
                                   amount: cardCheckout.checkoutAmount,
                                   paid_amount: cardCheckout.checkoutAmount,
                                   currency: cardCheckout.checkoutCurrency,
                                   amount_ngn: totalNgn,
                                   country: countryObj.name,
-                                  delivery_address: `${checkoutAddress}, ${countryObj.name}`,
+                                  delivery_address: `${checkoutAddress.trim()}, ${countryObj.name}`,
                                   referrer: (typeof window !== 'undefined' ? localStorage.getItem('chipng_referrer') : null) || undefined,
                                 })
                               }).catch(() => {});
@@ -1853,26 +2036,26 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                               await supabase.from('purchases').insert({
                                 product_id: selectedNfcCard.id,
                                 seller_id: null,
-                                buyer_email: checkoutName || profile.email || 'Guest',
+                                buyer_email: checkoutName.trim() || profile.email || 'Guest',
                                 amount: selectedNfcCard.price,
                                 platform_fee: selectedNfcCard.price * 0.05,
                                 net_earnings: selectedNfcCard.price * 0.95,
                                 reference: ref,
                                 status: 'success'
                               });
-                                toast.success('Payment complete! We will process your NFC card order shortly.');
-                                trackFacebookPurchase({
-                                  transactionId: ref,
-                                  value: cardCheckout.checkoutAmount,
-                                  currency: cardCheckout.checkoutCurrency,
-                                  contentId: selectedNfcCard.id,
-                                  contentName: selectedNfcCard.name,
-                                  numItems: 1,
-                                });
+                              toast.success('Payment complete! We will process your NFC card order shortly.');
+                              trackFacebookPurchase({
+                                transactionId: ref,
+                                value: cardCheckout.checkoutAmount,
+                                currency: cardCheckout.checkoutCurrency,
+                                contentId: selectedNfcCard.id,
+                                contentName: selectedNfcCard.name,
+                                numItems: 1,
+                              });
                               
-                              const message = `*New NFC Card Order from ${checkoutName} (${checkoutPhone})*\n\n*Item:* ${selectedNfcCard.name} (${formatCurrencyAmount(cardCheckout.checkoutAmount, cardCheckout.checkoutCurrency)})\n*Delivery Country:* ${countryObj.name}\n*Delivery Address:* ${checkoutAddress}\n*Reference:* ${ref}`;
+                              const message = `*New NFC Card Order from ${checkoutName.trim()} (${checkoutPhone.trim()})*\n\n*Item:* ${selectedNfcCard.name} (${formatCurrencyAmount(cardCheckout.checkoutAmount, cardCheckout.checkoutCurrency)})\n*Delivery Country:* ${countryObj.name}\n*Delivery Address:* ${checkoutAddress.trim()}\n*Reference:* ${ref}`;
                               const waUrl = `https://wa.me/2348100764154?text=${encodeURIComponent(message)}`;
-                              window.open(waUrl, '_blank');
+                              setLastNfcWhatsappUrl(waUrl);
                               
                               setSelectedNfcCard(null);
                               setCheckoutName('');
@@ -1881,18 +2064,39 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                             } catch(err) {
                               console.error(err);
                               toast.error('Error processing purchase.');
+                            } finally {
+                              setSubmittingCardOrder(false);
                             }
                           },
                         });
                       } catch (err: any) {
                         toast.error(err?.message || 'Failed to open Paystack gateway');
+                        setSubmittingCardOrder(false);
                       }
                     }}
-                    disabled={!selectedNfcCard || !checkoutName || !checkoutPhone || !checkoutAddress}
-                    className="w-full bg-[#16a34a] hover:bg-[#15803d] text-white transition-all font-bold text-sm py-3.5 rounded-full flex items-center justify-center cursor-pointer text-center shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled={submittingCardOrder}
+                    className="w-full bg-[#16a34a] hover:bg-[#15803d] text-white transition-all font-bold text-sm py-3.5 rounded-full flex items-center justify-center gap-2 cursor-pointer text-center shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    Order &amp; Proceed to Paystack
+                    {submittingCardOrder && <Loader2 className="w-4 h-4 animate-spin" />}
+                    <span>{submittingCardOrder ? 'Opening Checkout...' : 'Order & Proceed to Paystack'}</span>
                   </button>
+
+                  {lastNfcWhatsappUrl && (
+                    <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                        Order payment received! Send your shipping summary to dispatch via WhatsApp:
+                      </span>
+                      <a
+                        href={lastNfcWhatsappUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="px-4 py-2 rounded-full bg-[#25D366] hover:bg-[#20ba5a] text-neutral-950 font-bold text-xs inline-flex items-center justify-center gap-1.5 shrink-0"
+                      >
+                        <FaWhatsapp className="w-4 h-4" />
+                        <span>Send Order on WhatsApp</span>
+                      </a>
+                    </div>
+                  )}
                 </div>
               </section>
 
@@ -2000,12 +2204,16 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           const link = `https://chipng.com/?ref=${profile?.username || ''}`;
-                          navigator.clipboard.writeText(link);
-                          setReferralCopied(true);
-                          toast.success('Referral link copied to clipboard!');
-                          setTimeout(() => setReferralCopied(false), 2000);
+                          const ok = await copyToClipboard(link);
+                          if (ok) {
+                            setReferralCopied(true);
+                            toast.success('Referral link copied to clipboard!');
+                            setTimeout(() => setReferralCopied(false), 2000);
+                          } else {
+                            toast.error('Could not copy link automatically. Please select and copy it.');
+                          }
                         }}
                         className="px-4 py-3 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer shrink-0"
                       >
@@ -2025,12 +2233,16 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                       </div>
                       <button
                         type="button"
-                        onClick={() => {
+                        onClick={async () => {
                           const link = `https://chipng.com/buy-card?ref=${profile?.username || ''}`;
-                          navigator.clipboard.writeText(link);
-                          setDirectCardCopied(true);
-                          toast.success('Direct card order link copied!');
-                          setTimeout(() => setDirectCardCopied(false), 2000);
+                          const ok = await copyToClipboard(link);
+                          if (ok) {
+                            setDirectCardCopied(true);
+                            toast.success('Direct card order link copied!');
+                            setTimeout(() => setDirectCardCopied(false), 2000);
+                          } else {
+                            toast.error('Could not copy link automatically. Please select and copy it.');
+                          }
                         }}
                         className="px-4 py-3 rounded-xl bg-neutral-100 hover:bg-neutral-200 dark:bg-white/10 dark:hover:bg-white/15 text-neutral-900 dark:text-white font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
                       >
@@ -2105,12 +2317,16 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         const url = `https://chipng.com/buy-card?ref=${profile?.username || 'username'}&source=qr`;
-                        navigator.clipboard.writeText(url);
-                        toast.success('QR Destination URL copied!');
+                        const ok = await copyToClipboard(url);
+                        if (ok) {
+                          toast.success('QR Destination URL copied!');
+                        } else {
+                          toast.error('Could not copy URL automatically.');
+                        }
                       }}
-                      className="w-full py-2.5 px-4 rounded-xl border border-neutral-200/80 dark:border-white/10 text-neutral-700 dark:text-neutral-300 font-semibold text-xs hover:bg-neutral-50 dark:hover:bg-white/5 transition-all"
+                      className="w-full py-2.5 px-4 rounded-xl border border-neutral-200/80 dark:border-white/10 text-neutral-700 dark:text-neutral-300 font-semibold text-xs hover:bg-neutral-50 dark:hover:bg-white/5 transition-all cursor-pointer"
                     >
                       Copy QR Destination Link
                     </button>
@@ -2250,10 +2466,14 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                   </span>
                   <button
                     type="button"
-                    onClick={() => {
+                    onClick={async () => {
                       const link = `https://chipng.com/buy-card?ref=${profile?.username || ''}`;
-                      navigator.clipboard.writeText(link);
-                      toast.success('Link copied! Share it with friends or clients.');
+                      const ok = await copyToClipboard(link);
+                      if (ok) {
+                        toast.success('Link copied! Share it with friends or clients.');
+                      } else {
+                        toast.error('Could not copy link automatically.');
+                      }
                     }}
                     className="text-xs font-bold text-[#16a34a] hover:underline cursor-pointer"
                   >
@@ -2442,10 +2662,14 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                     </p>
                     <button
                       type="button"
-                      onClick={() => {
+                      onClick={async () => {
                         const link = `https://chipng.com/?ref=${profile?.username || ''}`;
-                        navigator.clipboard.writeText(link);
-                        toast.success('Referral link copied to clipboard!');
+                        const ok = await copyToClipboard(link);
+                        if (ok) {
+                          toast.success('Referral link copied to clipboard!');
+                        } else {
+                          toast.error('Could not copy referral link.');
+                        }
                       }}
                       className="mt-2 px-5 py-2.5 rounded-full bg-[#16a34a] hover:bg-[#15803d] text-white font-bold text-xs shadow-sm cursor-pointer"
                     >
@@ -2457,7 +2681,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
             </section>
 
           </div>
-        ) : profile && activeTab === 'profile' ? (
+        ) : profile && (activeTab === 'profile' || activeTab === 'links') ? (
           <div className="flex flex-col gap-6">
 
             {/* The Incentive Teaser Widget */}
@@ -2486,10 +2710,14 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
               <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     const link = `https://chipng.com/?ref=${profile?.username || ''}`;
-                    navigator.clipboard.writeText(link);
-                    toast.success('Referral link copied to clipboard!');
+                    const ok = await copyToClipboard(link);
+                    if (ok) {
+                      toast.success('Referral link copied to clipboard!');
+                    } else {
+                      toast.error('Could not copy referral link.');
+                    }
                   }}
                   className="flex-1 sm:flex-none px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white font-bold text-xs border border-white/15 transition-all cursor-pointer"
                 >
@@ -2507,7 +2735,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
             </div>
             
             {/* Customize Your Public Profile Card - Exactly matches IMG_2957.jpeg */}
-            <section className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl shadow-sm p-6 sm:p-8 flex flex-col gap-6">
+            <section id="profile-basics-section" className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl shadow-sm p-6 sm:p-8 flex flex-col gap-6">
               
               {/* Header Row: Title & Circular Lime Edit Button */}
               <div className="flex items-center justify-between">
@@ -2587,7 +2815,11 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                     </label>
                     <button 
                       type="button"
-                      onClick={() => setCoverUrl("https://lh3.googleusercontent.com/aida-public/AB6AXuAKmj1IQNtRkZw-_CqYMvw1-oJRYbntoE9i-lcO4f0YTzE_on6FkGQEYyBT1UdJVxGV7OyV7ueGqGF2ch0RtSSReFT8haZ8lApX_7eI6tzbitRCQ6osMYAawyY38MGBi-DpEMoi9ECaOGMDEgNK_67r-NiOzMM9ELvAND9EE8Wk4NeqOUJGZZOq_UFQpkO0VYW9ksAGgsyyRu3PLkfrtMz0OidKOYsyRTejiHv7dqViKM_2W3KUE-4bVO2Xe9qhqoFFNPDvAfZVStY")}
+                      onClick={() => {
+                        const defaultCover = "https://lh3.googleusercontent.com/aida-public/AB6AXuAKmj1IQNtRkZw-_CqYMvw1-oJRYbntoE9i-lcO4f0YTzE_on6FkGQEYyBT1UdJVxGV7OyV7ueGqGF2ch0RtSSReFT8haZ8lApX_7eI6tzbitRCQ6osMYAawyY38MGBi-DpEMoi9ECaOGMDEgNK_67r-NiOzMM9ELvAND9EE8Wk4NeqOUJGZZOq_UFQpkO0VYW9ksAGgsyyRu3PLkfrtMz0OidKOYsyRTejiHv7dqViKM_2W3KUE-4bVO2Xe9qhqoFFNPDvAfZVStY";
+                        setCoverUrl(defaultCover);
+                        toast.info('Cover reset to default. Click Save Changes to apply.');
+                      }}
                       className="bg-red-500/90 hover:bg-red-500 text-white px-4 py-2.5 rounded-full font-bold text-xs transition-all flex items-center gap-2 shadow-lg cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" /> Reset
@@ -2606,7 +2838,11 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                   </label>
                   <button
                     type="button"
-                    onClick={() => setCoverUrl("https://lh3.googleusercontent.com/aida-public/AB6AXuAKmj1IQNtRkZw-_CqYMvw1-oJRYbntoE9i-lcO4f0YTzE_on6FkGQEYyBT1UdJVxGV7OyV7ueGqGF2ch0RtSSReFT8haZ8lApX_7eI6tzbitRCQ6osMYAawyY38MGBi-DpEMoi9ECaOGMDEgNK_67r-NiOzMM9ELvAND9EE8Wk4NeqOUJGZZOq_UFQpkO0VYW9ksAGgsyyRu3PLkfrtMz0OidKOYsyRTejiHv7dqViKM_2W3KUE-4bVO2Xe9qhqoFFNPDvAfZVStY")}
+                    onClick={() => {
+                      const defaultCover = "https://lh3.googleusercontent.com/aida-public/AB6AXuAKmj1IQNtRkZw-_CqYMvw1-oJRYbntoE9i-lcO4f0YTzE_on6FkGQEYyBT1UdJVxGV7OyV7ueGqGF2ch0RtSSReFT8haZ8lApX_7eI6tzbitRCQ6osMYAawyY38MGBi-DpEMoi9ECaOGMDEgNK_67r-NiOzMM9ELvAND9EE8Wk4NeqOUJGZZOq_UFQpkO0VYW9ksAGgsyyRu3PLkfrtMz0OidKOYsyRTejiHv7dqViKM_2W3KUE-4bVO2Xe9qhqoFFNPDvAfZVStY";
+                      setCoverUrl(defaultCover);
+                      toast.info('Cover reset to default. Click Save Changes to apply.');
+                    }}
                     disabled={uploading}
                     className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-neutral-200 dark:border-white/15 bg-white dark:bg-[#151821] text-neutral-700 dark:text-neutral-300 hover:bg-neutral-50 dark:hover:bg-white/5 font-semibold text-xs sm:text-sm transition-all cursor-pointer disabled:opacity-50"
                   >
@@ -2679,7 +2915,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                 />
               </div>
 
-              <div className="pt-6 border-t border-neutral-100 dark:border-white/5 grid grid-cols-1 md:grid-cols-2 gap-5">
+              <div id="contact-details-section" className="pt-6 border-t border-neutral-100 dark:border-white/5 grid grid-cols-1 md:grid-cols-2 gap-5">
                     <div className="space-y-2">
                       <label className="block text-xs font-semibold uppercase tracking-wider text-neutral-500 dark:text-neutral-400">Contact Email</label>
                       <input 
@@ -2942,17 +3178,35 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                             <div className="flex items-center gap-2">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setProfile({ ...profile, is_verified: false });
-                                  setPendingCancelVerification(false);
-                                  toast.info('Verification subscription cancelled.');
+                                disabled={submittingVerification}
+                                onClick={async () => {
+                                  setSubmittingVerification(true);
+                                  try {
+                                    const { data: { user } } = await supabase.auth.getUser();
+                                    const targetId = user?.id || profile?.id;
+                                    if (targetId) {
+                                      const { error } = await supabase
+                                        .from('profiles')
+                                        .update({ is_verified: false })
+                                        .eq('id', targetId);
+                                      if (error) throw error;
+                                    }
+                                    setProfile({ ...profile, is_verified: false });
+                                    setPendingCancelVerification(false);
+                                    toast.info('Verification badge removed and saved.');
+                                  } catch (err: any) {
+                                    toast.error('Failed to cancel verification: ' + (err?.message || 'Please retry'));
+                                  } finally {
+                                    setSubmittingVerification(false);
+                                  }
                                 }}
-                                className="px-3.5 py-2 text-xs font-bold rounded-full bg-red-600 hover:bg-red-700 text-white transition-colors cursor-pointer"
+                                className="px-3.5 py-2 text-xs font-bold rounded-full bg-red-600 hover:bg-red-700 text-white transition-colors cursor-pointer disabled:opacity-50"
                               >
-                                Confirm Cancel
+                                {submittingVerification ? 'Cancelling...' : 'Confirm Cancel'}
                               </button>
                               <button
                                 type="button"
+                                disabled={submittingVerification}
                                 onClick={() => setPendingCancelVerification(false)}
                                 className="px-3.5 py-2 text-xs font-semibold rounded-full bg-neutral-100 dark:bg-white/10 text-neutral-900 dark:text-white hover:bg-neutral-200 dark:hover:bg-white/15 transition-colors cursor-pointer"
                               >
@@ -2971,7 +3225,9 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                         ) : (
                           <button
                             type="button"
+                            disabled={submittingVerification}
                             onClick={async () => {
+                              setSubmittingVerification(true);
                               const txRef = 'VERIFY_' + Math.random().toString(36).substring(2, 10).toUpperCase();
                               const verifyAmount = 3000 * verificationMonths;
                               const verifyCheckout = getCheckout(verifyAmount);
@@ -2982,16 +3238,20 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                                   currency: verifyCheckout.checkoutCurrency,
                                   customer: {
                                     email: profile.contact_email || profile.email || 'user@example.com',
-                                    name: profile.name || 'User',
+                                    name: profile.full_name || profile.username || 'User',
                                   },
                                   title: 'CHIP NG — Verification Badge',
                                   description: `Verified badge subscription for ${verificationMonths} month(s)`,
+                                  onClose: () => {
+                                    setSubmittingVerification(false);
+                                  },
                                   onSuccess: async (ref: any) => {
                                     const refStr = ref?.reference || ref?.trxref || ref?.tx_ref || ref?.transaction_id || txRef;
-                                    setProfile({ ...profile, is_verified: true });
+                                    setProfile((prev: any) => ({ ...prev, is_verified: true }));
                                     const { data: { user } } = await supabase.auth.getUser();
-                                    if (user) {
-                                      await supabase.from('profiles').update({ is_verified: true }).eq('id', user.id);
+                                    const targetId = user?.id || profile?.id;
+                                    if (targetId) {
+                                      await supabase.from('profiles').update({ is_verified: true }).eq('id', targetId);
                                       try {
                                         await supabase.from('purchases').insert([{
                                           buyer_email: profile.contact_email || profile.email || 'user@example.com',
@@ -3000,7 +3260,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                                           net_earnings: 0,
                                           reference: refStr,
                                           purchase_type: 'verification',
-                                          seller_id: user.id,
+                                          seller_id: targetId,
                                           status: 'expires_' + (Date.now() + verificationMonths * 30 * 24 * 60 * 60 * 1000)
                                         }]);
                                       } catch (e) {
@@ -3015,16 +3275,18 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                                       contentName: `Verification Badge (${verificationMonths} month${verificationMonths > 1 ? 's' : ''})`,
                                       numItems: 1,
                                     });
+                                    setSubmittingVerification(false);
                                     toast.success('Payment successful! You are now verified.');
                                   },
                                 });
                               } catch (err: any) {
                                 toast.error(err?.message || 'Failed to open Paystack gateway');
+                                setSubmittingVerification(false);
                               }
                             }}
-                            className="px-5 py-2.5 text-xs font-bold rounded-full transition-all bg-[#16a34a] hover:bg-[#15803d] text-white shadow-sm cursor-pointer"
+                            className="px-5 py-2.5 text-xs font-bold rounded-full transition-all bg-[#16a34a] hover:bg-[#15803d] text-white shadow-sm cursor-pointer disabled:opacity-50"
                           >
-                            Get Verified
+                            {submittingVerification ? 'Opening...' : 'Get Verified'}
                           </button>
                         )}
                       </div>
@@ -3033,56 +3295,101 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
               </section>
 
             {/* Links */}
-            <section className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl shadow-sm overflow-hidden flex flex-col">
+            <section id="external-links-section" className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl shadow-sm overflow-hidden flex flex-col">
               <div className="border-b border-neutral-100 dark:border-white/5 p-6 flex justify-between items-center bg-neutral-50/50 dark:bg-white/[0.02]">
                 <div>
                   <h3 className="text-base font-bold text-neutral-950 dark:text-white tracking-tight">External Links</h3>
                   <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">Manage custom links, buttons, and call-to-actions on your bio</p>
                 </div>
                 <button 
+                  type="button"
                   onClick={() => {
                     setCurrentLink({ label: '', url: '', size: 'Button', use_link_icon: false });
                     setEditingLinkIndex(null);
                     setIsLinkModalOpen(true);
                   }}
-                  className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-neutral-950 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm"
+                  className="px-4 py-2 bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-neutral-950 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 shadow-sm cursor-pointer"
                 >
                   <Plus className="w-4 h-4" /> Add Link
                 </button>
               </div>
               <div className="p-6 flex flex-col gap-3">
                 {links.map((item, i) => item.size === 'GalleryImage' ? null : (
-                  <div key={i} className="border border-neutral-200/80 dark:border-white/10 rounded-2xl p-4 bg-neutral-50/50 dark:bg-white/[0.02] hover:border-neutral-300 dark:hover:border-white/20 transition-all group flex items-center justify-between cursor-pointer" onClick={() => {
-                    setCurrentLink({ ...item, size: item.size || 'Button', use_link_icon: item.use_link_icon || false });
-                    setEditingLinkIndex(i);
-                    setIsLinkModalOpen(true);
-                  }}>
-                    <div className="flex items-center gap-4 flex-1">
-                      <div className="cursor-move text-neutral-400 hover:text-neutral-600 dark:hover:text-white" onClick={(e) => e.stopPropagation()}>
+                  <div
+                    key={item.id || `${item.label}-${i}`}
+                    draggable
+                    onDragStart={() => setDraggedLinkIndex(i)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={async () => {
+                      if (draggedLinkIndex === null || draggedLinkIndex === i) {
+                        setDraggedLinkIndex(null);
+                        return;
+                      }
+                      const reordered = [...links];
+                      const [moved] = reordered.splice(draggedLinkIndex, 1);
+                      reordered.splice(i, 0, moved);
+                      setDraggedLinkIndex(null);
+                      setLinks(reordered);
+                      await persistLinksToSupabase(reordered, 'Link order updated!');
+                    }}
+                    className={`border border-neutral-200/80 dark:border-white/10 rounded-2xl p-4 bg-neutral-50/50 dark:bg-white/[0.02] hover:border-neutral-300 dark:hover:border-white/20 transition-all group flex items-center justify-between cursor-pointer ${draggedLinkIndex === i ? 'opacity-60 border-[#16a34a]' : ''}`}
+                    onClick={() => {
+                      setCurrentLink({ ...item, size: item.size || 'Button', use_link_icon: item.use_link_icon || false });
+                      setEditingLinkIndex(i);
+                      setIsLinkModalOpen(true);
+                    }}
+                  >
+                    <div className="flex items-center gap-3 flex-1 min-w-0">
+                      <div
+                        className="cursor-grab active:cursor-grabbing text-neutral-400 hover:text-neutral-600 dark:hover:text-white shrink-0"
+                        onClick={(e) => e.stopPropagation()}
+                        title="Drag to reorder"
+                      >
                         <GripVertical className="w-5 h-5" />
                       </div>
                       <div className="flex-1 min-w-0">
                         <div className="font-bold text-neutral-900 dark:text-white text-sm truncate">{item.label || 'Untitled Link'}</div>
                         <div className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">{item.url}</div>
                       </div>
-                      <div className="flex items-center gap-2 mr-3">
+                      <div className="hidden sm:flex items-center gap-2 mr-2">
                         <span className="text-[11px] font-semibold px-2.5 py-1 bg-neutral-200/70 dark:bg-white/10 rounded-full text-neutral-700 dark:text-neutral-300">{item.size || 'Button'}</span>
                       </div>
                     </div>
-                    <div className="ml-2">
+                    <div className="flex items-center gap-1 ml-2 shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <button
+                        type="button"
+                        onClick={() => handleMoveLink(i, 'up')}
+                        disabled={i === 0}
+                        className="p-1.5 text-neutral-400 hover:text-neutral-900 dark:hover:text-white disabled:opacity-30 rounded-lg hover:bg-neutral-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                        title="Move Up"
+                      >
+                        <ArrowUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMoveLink(i, 'down')}
+                        disabled={i === links.length - 1}
+                        className="p-1.5 text-neutral-400 hover:text-neutral-900 dark:hover:text-white disabled:opacity-30 rounded-lg hover:bg-neutral-200/60 dark:hover:bg-white/10 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                        title="Move Down"
+                      >
+                        <ArrowDown className="w-3.5 h-3.5" />
+                      </button>
                       <button 
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setLinks(links.filter((_, idx) => idx !== i));
+                        type="button"
+                        onClick={async () => {
+                          const remaining = links.filter((_, idx) => idx !== i);
+                          setLinks(remaining);
+                          await persistLinksToSupabase(remaining, 'Link removed.');
                         }}
-                        className="p-2 text-neutral-400 hover:text-red-500 transition-colors rounded-xl hover:bg-red-500/10"
+                        className="p-2 text-neutral-400 hover:text-red-500 transition-colors rounded-xl hover:bg-red-500/10 cursor-pointer"
+                        title="Delete Link"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </div>
                 ))}
-                {links.length === 0 && (
+                {links.filter(l => l.size !== 'GalleryImage').length === 0 && (
                   <div className="text-center py-10 text-neutral-400 dark:text-neutral-500 text-sm">
                     No links added yet. Click <span className="font-semibold text-neutral-900 dark:text-white">Add Link</span> to add your first bio link.
                   </div>
@@ -3202,6 +3509,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                   )}
 
                   <button 
+                    type="button"
                     onClick={handleDownloadVCard}
                     className="w-full px-4 py-3 bg-[#16a34a] hover:bg-[#15803d] text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-all shadow-sm cursor-pointer"
                   >
@@ -3237,17 +3545,30 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                   </div>
 
                   <button 
-                    onClick={() => {
+                    type="button"
+                    onClick={async () => {
+                      if (!profile?.username) {
+                        toast.error('Please set and save a username first.');
+                        return;
+                      }
                       const shareUrl = `https://www.chipng.com/@${profile.username}`;
                       if (navigator.share) {
-                        navigator.share({
-                          title: `${profile.full_name || profile.username}'s Contactless Profile | CHIP NG`,
-                          text: `Connect with ${profile.full_name || profile.username} on CHIP NG:`,
-                          url: shareUrl
-                        }).catch(() => {});
-                      } else {
-                        navigator.clipboard.writeText(shareUrl);
+                        try {
+                          await navigator.share({
+                            title: `${profile.full_name || profile.username}'s Contactless Profile | CHIP NG`,
+                            text: `Connect with ${profile.full_name || profile.username} on CHIP NG:`,
+                            url: shareUrl
+                          });
+                          return;
+                        } catch (err: any) {
+                          if (err?.name === 'AbortError') return;
+                        }
+                      }
+                      const ok = await copyToClipboard(shareUrl);
+                      if (ok) {
                         toast.success("Profile URL copied to clipboard!");
+                      } else {
+                        toast.error("Could not copy URL automatically.");
                       }
                     }}
                     className="w-full px-4 py-3 border border-neutral-200/80 dark:border-white/10 hover:bg-neutral-100 dark:hover:bg-white/5 text-neutral-900 dark:text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-all cursor-pointer"
@@ -3293,6 +3614,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
 
                 <div className="flex items-center gap-2">
                   <button 
+                    type="button"
                     onClick={() => setActiveTab('leads')}
                     className="flex-1 py-3 px-4 bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-all hover:opacity-90 cursor-pointer shadow-xs"
                   >
@@ -3315,7 +3637,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
             <div className="xl:col-span-12 flex flex-col gap-8">
             {/* Social Media */}
-            <section className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl shadow-sm overflow-hidden flex flex-col">
+            <section id="social-channels-section" className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl shadow-sm overflow-hidden flex flex-col">
               <div className="border-b border-neutral-100 dark:border-white/5 p-6 flex justify-between items-center bg-neutral-50/50 dark:bg-white/[0.02]">
                 <div>
                   <h3 className="text-base font-bold text-neutral-950 dark:text-white tracking-tight">Social Channels & Connected Accounts</h3>
@@ -3419,7 +3741,8 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                           className="w-full px-3 py-2.5 border border-neutral-200/80 dark:border-white/10 rounded-xl text-xs font-medium text-neutral-900 dark:text-white bg-white dark:bg-[#151821] outline-none focus:ring-2 focus:ring-[#16a34a]/50" 
                         />
                         <button 
-                          title="Auto-fetch followers"
+                          type="button"
+                          title="Auto-estimate followers"
                           onClick={async () => {
                             if (!item.url) {
                               toast.error("Please enter a URL first.");
@@ -3431,15 +3754,18 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                             const newLinks = [...socialLinks];
                             newLinks[i].follower_count = count;
                             setSocialLinks(newLinks);
+                            toast.success(`Follower count updated to ${count.toLocaleString()}`);
                           }}
-                          className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-900 dark:hover:text-white"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-neutral-900 dark:hover:text-white cursor-pointer"
                         >
                           <Activity className="w-3.5 h-3.5" />
                         </button>
                       </div>
                       <button 
+                        type="button"
                         onClick={() => setSocialLinks(socialLinks.filter((_, idx) => idx !== i))}
-                        className="p-2.5 text-neutral-400 hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-colors shrink-0"
+                        className="p-2.5 text-neutral-400 hover:text-red-500 hover:bg-red-500/10 rounded-xl transition-colors shrink-0 cursor-pointer"
+                        title="Remove Social Channel"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -3454,25 +3780,38 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                   </div>
                 )}
                 
-                <button 
-                  onClick={() => setSocialLinks([...socialLinks, { platform: 'Website', url: '', follower_count: 0 }])}
-                  className="self-start px-5 py-2.5 bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-neutral-950 font-bold text-xs rounded-full flex items-center gap-2 transition-all shadow-sm"
-                >
-                  <Plus className="w-4 h-4 text-[#16a34a]" /> Add Another Social Channel
-                </button>
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-neutral-100 dark:border-white/5">
+                  <button 
+                    type="button"
+                    onClick={() => setSocialLinks([...socialLinks, { platform: 'Website', url: '', follower_count: 0 }])}
+                    className="px-5 py-2.5 bg-neutral-900 hover:bg-neutral-800 dark:bg-white dark:hover:bg-neutral-100 text-white dark:text-neutral-950 font-bold text-xs rounded-full flex items-center gap-2 transition-all shadow-sm cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4 text-[#16a34a]" /> Add Another Social Channel
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={handleSave}
+                    disabled={saving}
+                    className="px-6 py-2.5 bg-[#16a34a] hover:bg-[#15803d] text-white font-bold text-xs rounded-full flex items-center gap-2 transition-all shadow-sm cursor-pointer disabled:opacity-50"
+                  >
+                    {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+                    <span>{saving ? 'Saving...' : 'Save Social Channels'}</span>
+                  </button>
+                </div>
               </div>
             </section>
 
           </div>
           </div>
-        ) : profile && activeTab === 'settings' ? (
+        ) : profile && (activeTab === 'settings' || activeTab === 'appearance' || activeTab === 'gallery') ? (
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-8">
             <div className="xl:col-span-12 flex flex-col gap-8">
               
               <DashboardAnalytics profile={profile} profileViews={profileViews} onUpgrade={() => setIsUpgradeModalOpen(true)} />
 
               {/* Public Profile Theme & Visual Styling */}
-              <section className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl shadow-sm overflow-hidden flex flex-col">
+              <section id="appearance-section" className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl shadow-sm overflow-hidden flex flex-col">
                 <div className="border-b border-neutral-100 dark:border-white/5 p-6 flex justify-between items-center bg-neutral-50/50 dark:bg-white/[0.02]">
                   <div>
                     <h3 className="text-base font-bold text-neutral-950 dark:text-white tracking-tight">Public Profile Theme & Layout</h3>
@@ -3653,8 +3992,10 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                   
                   <div className="flex justify-end pt-5 border-t border-neutral-100 dark:border-white/5">
                     <button 
+                      type="button"
+                      disabled={saving}
                       onClick={handleSave} 
-                      className="px-6 py-3 bg-[#16a34a] hover:bg-[#15803d] text-white rounded-full font-bold transition-all text-xs flex items-center gap-2 shadow-sm cursor-pointer"
+                      className="px-6 py-3 bg-[#16a34a] hover:bg-[#15803d] text-white rounded-full font-bold transition-all text-xs flex items-center gap-2 shadow-sm cursor-pointer disabled:opacity-50"
                     >
                       {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
                       {saving ? 'Saving...' : 'Save Appearance'}
@@ -3689,7 +4030,7 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
               />
 
               {/* Public Gallery Section */}
-              <section className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl shadow-sm overflow-hidden flex flex-col">
+              <section id="gallery-section" className="bg-white dark:bg-[#111318] border border-neutral-200/80 dark:border-white/10 rounded-3xl shadow-sm overflow-hidden flex flex-col">
                 <div className="border-b border-neutral-100 dark:border-white/5 p-6 flex justify-between items-center bg-neutral-50/50 dark:bg-white/[0.02]">
                   <div>
                     <h3 className="text-base font-bold text-neutral-950 dark:text-white tracking-tight">Public Image Showcase / Portfolio</h3>
@@ -3702,33 +4043,36 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                 <div className="p-6 sm:p-8 flex flex-col gap-6">
                   <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                     {links.filter(l => l.size === 'GalleryImage').map((img) => (
-                      <div key={img.id} className="relative aspect-square rounded-2xl overflow-hidden group border border-neutral-200/80 dark:border-white/10 bg-neutral-100 dark:bg-[#151821]">
+                      <div key={img.id || img.url} className="relative aspect-square rounded-2xl overflow-hidden group border border-neutral-200/80 dark:border-white/10 bg-neutral-100 dark:bg-[#151821]">
                         <img src={img.url} alt="Gallery item" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
                         
                         <div className="absolute inset-0 bg-neutral-950/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3 backdrop-blur-xs">
-                          <label className="w-9 h-9 bg-white text-neutral-900 rounded-full flex items-center justify-center cursor-pointer hover:bg-neutral-100 transition-all shadow-md">
+                          <label className="w-9 h-9 bg-white text-neutral-900 rounded-full flex items-center justify-center cursor-pointer hover:bg-neutral-100 transition-all shadow-md" title="Replace photo">
                             <input 
                               type="file" 
                               className="hidden" 
                               accept="image/*"
+                              disabled={uploading}
                               onChange={async (e) => {
                                 const file = e.target.files?.[0];
+                                e.target.value = '';
                                 if (file) {
                                   setUploading(true);
                                   try {
                                     const fileExt = file.name.split('.').pop() || 'jpeg';
                                     const fileName = `${Math.random()}.${fileExt}`;
                                     const filePath = `gallery/${fileName}`;
-                                    const { error: uploadError } = await supabase.storage.from('covers').upload(filePath, file);
-                                    if (uploadError) throw uploadError;
-                                    const { data } = supabase.storage.from('covers').getPublicUrl(filePath);
-                                    
-                                    const { error: dbError } = await supabase.from('links').update({ url: data.publicUrl }).eq('id', img.id);
-                                    if (dbError) throw dbError;
-                                    
-                                    setLinks(links.map(l => l.id === img.id ? { ...l, url: data.publicUrl } : l));
+                                    const publicUrl = await uploadMediaWithFallback(file, filePath, fileName);
+
+                                    if (img.id) {
+                                      const { error: dbError } = await supabase.from('links').update({ url: publicUrl }).eq('id', img.id);
+                                      if (dbError) throw dbError;
+                                    }
+
+                                    setLinks(prev => prev.map(l => (l.id === img.id || l.url === img.url) ? { ...l, url: publicUrl } : l));
+                                    toast.success('Gallery photo updated!');
                                   } catch (err: any) {
-                                    toast.error(err.message);
+                                    toast.error(err?.message || 'Failed to update photo');
                                   } finally {
                                     setUploading(false);
                                   }
@@ -3739,49 +4083,58 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                           </label>
 
                           <button
+                            type="button"
                             onClick={async () => {
-                              const { error } = await supabase.from('links').delete().eq('id', img.id);
-                              if (!error) {
-                                setLinks(links.filter(l => l.id !== img.id));
+                              try {
+                                if (img.id) {
+                                  const { error } = await supabase.from('links').delete().eq('id', img.id);
+                                  if (error) throw error;
+                                }
+                                setLinks(prev => prev.filter(l => l.id !== img.id && l.url !== img.url));
+                                toast.success('Gallery photo deleted');
+                              } catch (err: any) {
+                                toast.error('Could not delete photo: ' + (err?.message || 'Please retry'));
                               }
                             }}
-                            className="w-9 h-9 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-all shadow-md"
+                            className="w-9 h-9 bg-red-500 text-white rounded-full flex items-center justify-center hover:bg-red-600 transition-all shadow-md cursor-pointer"
+                            title="Delete photo"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
                         </div>
                       </div>
                     ))}
-                    <label className="aspect-square rounded-2xl border-2 border-dashed border-neutral-300 dark:border-white/20 flex flex-col items-center justify-center cursor-pointer hover:bg-neutral-100 dark:hover:bg-white/5 transition-colors gap-2 p-4 text-center">
+                    <label className={`aspect-square rounded-2xl border-2 border-dashed border-neutral-300 dark:border-white/20 flex flex-col items-center justify-center cursor-pointer hover:bg-neutral-100 dark:hover:bg-white/5 transition-colors gap-2 p-4 text-center ${uploading ? 'opacity-60 pointer-events-none' : ''}`}>
                       <input 
                         type="file" 
                         className="hidden" 
                         accept="image/*"
+                        disabled={uploading}
                         onChange={async (e) => {
                           const file = e.target.files?.[0];
+                          e.target.value = '';
                           if (file) {
                             setUploading(true);
                             try {
                               const fileExt = file.name.split('.').pop() || 'jpeg';
                               const fileName = `${Math.random()}.${fileExt}`;
                               const filePath = `gallery/${fileName}`;
-                              const { error: uploadError } = await supabase.storage.from('covers').upload(filePath, file);
-                              if (uploadError) throw uploadError;
-                              const { data } = supabase.storage.from('covers').getPublicUrl(filePath);
+                              const publicUrl = await uploadMediaWithFallback(file, filePath, fileName);
                               
                               const { data: newLink, error: dbError } = await supabase.from('links').insert({
                                 profile_id: profile.id,
                                 label: 'Gallery Image',
-                                url: data.publicUrl,
+                                url: publicUrl,
                                 size: 'GalleryImage'
                               }).select().single();
                               
                               if (dbError) throw dbError;
                               if (newLink) {
-                                setLinks([...links, newLink]);
+                                setLinks(prev => [...prev, newLink]);
+                                toast.success('Photo added to your showcase!');
                               }
                             } catch (err: any) {
-                              toast.error(err.message);
+                              toast.error(err?.message || 'Failed to upload photo');
                             } finally {
                               setUploading(false);
                             }
@@ -3789,9 +4142,9 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                         }}
                       />
                       <div className="w-10 h-10 rounded-full bg-neutral-100 dark:bg-white/10 flex items-center justify-center text-neutral-600 dark:text-neutral-300">
-                        <Upload className="w-5 h-5" />
+                        {uploading ? <Loader2 className="w-5 h-5 animate-spin" /> : <Upload className="w-5 h-5" />}
                       </div>
-                      <span className="text-xs font-bold text-neutral-600 dark:text-neutral-400">Upload Photo</span>
+                      <span className="text-xs font-bold text-neutral-600 dark:text-neutral-400">{uploading ? 'Uploading...' : 'Upload Photo'}</span>
                     </label>
                   </div>
                 </div>
@@ -3804,18 +4157,19 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                     <LogOut className="w-6 h-6" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-base text-neutral-900 dark:text-white">Sign Out of Makro Account</h3>
+                    <h3 className="font-bold text-base text-neutral-900 dark:text-white">Sign Out of CHIP NG Account</h3>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-0.5">Securely log out of this session. Your changes will stay saved.</p>
                   </div>
                 </div>
                 <button 
+                  type="button"
                   onClick={async () => {
                     await supabase.auth.signOut();
-                    window.location.href = '/login';
+                    onNavigate('login');
                   }}
                   className="px-6 py-3 bg-red-500 hover:bg-red-600 text-white rounded-full font-bold text-xs transition-colors shadow-sm cursor-pointer whitespace-nowrap"
                 >
-                  Log Out of Makro
+                  Log Out
                 </button>
               </section>
 
@@ -4012,8 +4366,9 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
         <div className="fixed inset-0 bg-neutral-950/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#111318] w-full max-w-md rounded-3xl p-6 sm:p-8 shadow-2xl relative border border-neutral-200/80 dark:border-white/10 flex flex-col max-h-[90vh] overflow-y-auto">
             <button
+              type="button"
               onClick={() => setIsLinkModalOpen(false)}
-              className="absolute top-6 right-6 p-2 rounded-full text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/5 transition-colors"
+              className="absolute top-6 right-6 p-2 rounded-full text-neutral-400 hover:text-neutral-900 dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-white/5 transition-colors cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -4046,21 +4401,22 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
               {/* Center Image Upload Button */}
               {currentLink.size !== 'Button' && (
                 <label className="relative w-12 h-12 rounded-full border border-white/20 flex items-center justify-center bg-black/50 cursor-pointer hover:bg-black/70 transition-colors mb-2 z-10 backdrop-blur-md">
-                  <Camera className="w-5 h-5 text-white" />
+                  {uploading ? <Loader2 className="w-5 h-5 text-white animate-spin" /> : <Camera className="w-5 h-5 text-white" />}
                   <input type="file" accept="image/*" className="hidden" onChange={async (e) => {
                     const file = e.target.files?.[0];
+                    e.target.value = '';
                     if (!file) return;
                     setUploading(true);
                     try {
-                      const fileExt = file.name.split('.').pop();
-                      const filePath = `links/${profile.id}/${Math.random()}.${fileExt}`;
-                      const { error: uploadError } = await supabase.storage.from('covers').upload(filePath, file);
-                      if (uploadError) throw uploadError;
-                      const { data } = supabase.storage.from('covers').getPublicUrl(filePath);
-                      setCurrentLink({...currentLink, image_url: data.publicUrl});
+                      const fileExt = file.name.split('.').pop() || 'jpeg';
+                      const fileName = `${Math.random()}.${fileExt}`;
+                      const filePath = `links/${profile.id}/${fileName}`;
+                      const publicUrl = await uploadMediaWithFallback(file, filePath, fileName);
+                      setCurrentLink(prev => ({ ...prev, image_url: publicUrl }));
+                      toast.success('Link card image uploaded!');
                     } catch (err: any) {
                       console.error(err);
-                      toast.error('Error uploading image: ' + err.message);
+                      toast.error('Error uploading image: ' + (err?.message || 'Please retry'));
                     } finally {
                       setUploading(false);
                     }
@@ -4077,9 +4433,10 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
             <div className="grid grid-cols-4 gap-2 mb-6">
               {(['Big', 'Medium', 'Small', 'Button'] as const).map(size => (
                 <button
+                  type="button"
                   key={size}
                   onClick={() => setCurrentLink({...currentLink, size})}
-                  className={`flex flex-col items-center justify-center py-3 rounded-2xl border transition-all ${currentLink.size === size ? 'border-[#16a34a] text-neutral-950 dark:text-white bg-[#16a34a]/15' : 'border-neutral-200/80 dark:border-white/10 text-neutral-500 hover:text-neutral-900 dark:hover:text-white'}`}
+                  className={`flex flex-col items-center justify-center py-3 rounded-2xl border transition-all cursor-pointer ${currentLink.size === size ? 'border-[#16a34a] text-neutral-950 dark:text-white bg-[#16a34a]/15' : 'border-neutral-200/80 dark:border-white/10 text-neutral-500 hover:text-neutral-900 dark:hover:text-white'}`}
                 >
                   <div className={`w-6 border-2 mb-2 rounded-md ${currentLink.size === size ? 'border-[#16a34a]' : 'border-neutral-400'} ${size === 'Big' ? 'h-5' : size === 'Medium' ? 'h-3' : size === 'Small' ? 'h-2' : 'h-1'}`}></div>
                   <span className="text-[11px] font-bold">{size}</span>
@@ -4122,15 +4479,33 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
             </div>
 
             <button
-              onClick={() => {
-                if (editingLinkIndex !== null) {
-                  const newLinks = [...links];
-                  newLinks[editingLinkIndex] = currentLink;
-                  setLinks(newLinks);
-                } else {
-                  setLinks([...links, currentLink]);
+              type="button"
+              onClick={async () => {
+                const trimmedUrl = (currentLink.url || '').trim();
+                const trimmedLabel = (currentLink.label || '').trim();
+                if (!trimmedUrl) {
+                  toast.error('Please enter a destination URL.');
+                  return;
                 }
+                const normalizedUrl =
+                  /^(https?:\/\/|mailto:|tel:|\/)/i.test(trimmedUrl)
+                    ? trimmedUrl
+                    : `https://${trimmedUrl.replace(/^@/, '')}`;
+                const nextLink = {
+                  ...currentLink,
+                  url: normalizedUrl,
+                  label: trimmedLabel || normalizedUrl.replace(/^https?:\/\//i, '').split('/')[0] || 'Featured Link',
+                };
+                let nextLinks: any[];
+                if (editingLinkIndex !== null) {
+                  nextLinks = [...links];
+                  nextLinks[editingLinkIndex] = nextLink;
+                } else {
+                  nextLinks = [...links, nextLink];
+                }
+                setLinks(nextLinks);
                 setIsLinkModalOpen(false);
+                await persistLinksToSupabase(nextLinks, editingLinkIndex !== null ? 'Link updated!' : 'Link added!');
               }}
               className="w-full mt-6 bg-[#16a34a] hover:bg-[#15803d] text-white font-bold py-3.5 rounded-full transition-all text-sm shadow-sm cursor-pointer"
             >
@@ -4141,38 +4516,46 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
       )}
       
       {setupGuideActive && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-neutral-900 dark:bg-neutral-900 text-white p-5 rounded-3xl shadow-2xl z-50 flex flex-col sm:flex-row items-center gap-6 border border-neutral-700/60 min-w-[300px] sm:min-w-[500px] max-w-[90vw] animate-in slide-in-from-bottom-10">
+        <div className="fixed bottom-24 left-1/2 -translate-x-1/2 bg-neutral-900 dark:bg-neutral-900 text-white p-5 rounded-3xl shadow-2xl z-50 flex flex-col sm:flex-row items-center gap-6 border border-neutral-700/60 min-w-[300px] sm:min-w-[500px] max-w-[90vw] animate-in slide-in-from-bottom-10">
           <div className="flex-1 flex flex-col">
             <span className="text-[10px] font-bold uppercase tracking-wider text-[#16a34a] mb-1">Step {setupStep} of {setupSteps.length}</span>
             <span className="font-bold text-base">{setupSteps.find(s => s.id === setupStep)?.name}</span>
             <span className="text-xs text-neutral-300 mt-1 leading-snug">
               {setupStep === 1 && "Add your full name, headline, and bio in the Profile Identity section."}
               {setupStep === 2 && "Add your email and phone numbers so people can easily contact you."}
-              {setupStep === 3 && "Scroll down to add your social media profiles."}
+              {setupStep === 3 && "Add your social media profiles in the Links & Social Channels tab."}
               {setupStep === 4 && "Add featured custom links to your best content or products."}
               {setupStep === 5 && "Choose a premium theme or set custom colors for your profile."}
             </span>
           </div>
           <div className="flex gap-2 w-full sm:w-auto shrink-0">
             <button 
+              type="button"
               onClick={() => setSetupGuideActive(false)}
-              className="flex-1 sm:flex-none px-4 py-2.5 rounded-full border border-white/20 hover:bg-white/10 transition-colors text-xs font-bold"
+              className="flex-1 sm:flex-none px-4 py-2.5 rounded-full border border-white/20 hover:bg-white/10 transition-colors text-xs font-bold cursor-pointer"
             >
               Dismiss
             </button>
             <button 
+              type="button"
               onClick={() => {
                 if (setupStep < setupSteps.length) {
                   const nextStep = setupSteps[setupStep];
                   setSetupStep(nextStep.id);
                   setActiveTab(nextStep.tab as any);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                  setTimeout(() => {
+                    if (nextStep.anchor) {
+                      document.getElementById(nextStep.anchor)?.scrollIntoView({ behavior: 'smooth' });
+                    } else {
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
+                  }, 100);
                 } else {
                   setSetupGuideActive(false);
                   toast.success("Setup Complete! Your public bio card is ready.");
                 }
               }}
-              className="flex-1 sm:flex-none px-5 py-2.5 bg-[#16a34a] hover:bg-[#15803d] text-white rounded-full font-bold transition-all text-xs shadow-sm"
+              className="flex-1 sm:flex-none px-5 py-2.5 bg-[#16a34a] hover:bg-[#15803d] text-white rounded-full font-bold transition-all text-xs shadow-sm cursor-pointer"
             >
               {setupStep < setupSteps.length ? "Next Step" : "Finish Setup"}
             </button>

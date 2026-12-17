@@ -42,7 +42,11 @@ export default function DashboardAnalytics({
   const [timeRange, setTimeRange] = useState<'7d' | '30d'>('7d');
 
   const fetchRealtimeAnalytics = async (showPulse = false) => {
-    if (!profile?.id) return;
+    if (!profile?.id) {
+      setLoading(false);
+      if (showPulse) setIsRefreshing(false);
+      return;
+    }
     if (showPulse) setIsRefreshing(true);
     try {
       const telemetry = await getProfileTelemetry(profile.id, profile.username, profileViews);
@@ -172,6 +176,7 @@ export default function DashboardAnalytics({
         {/* Live status bubble */}
         <div className="flex items-center gap-3">
           <button
+            type="button"
             onClick={() => fetchRealtimeAnalytics(true)}
             className="p-2 rounded-xl bg-neutral-100 dark:bg-white/10 text-neutral-600 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-white/20 transition-colors cursor-pointer"
             title="Refresh Real-time Feed"

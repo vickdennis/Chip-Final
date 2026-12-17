@@ -49,26 +49,40 @@ export default function ProUpgradeModal({
   const checkout = getCheckout(activeNgnPrice);
   const formattedPay = formatCurrencyAmount(checkout.checkoutAmount, checkout.checkoutCurrency);
 
+  const persistProToProfile = async (targetId?: string) => {
+    if (!targetId) return;
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ is_pro: true, remove_branding: true })
+        .eq('id', targetId);
+      if (error && (error.message?.includes('column') || error.message?.includes('schema cache'))) {
+        await supabase.from('profiles').update({ is_pro: true }).eq('id', targetId);
+      }
+    } catch {
+      // Non-fatal fallback; local cache still activates Pro UI
+    }
+  };
+
+  const notifyProActivated = () => {
+    if (profile?.username) {
+      localStorage.setItem(`chipng_pro_${profile.username}`, 'true');
+    }
+    if (profile?.id) {
+      localStorage.setItem(`chipng_pro_${profile.id}`, 'true');
+    }
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('chipng_pro_updated'));
+    }
+  };
+
   const handleActivatePro = async (isTestSim = false) => {
     setUpgrading(true);
     try {
       if (isTestSim) {
         // Direct instant activation
-        const targetId = profile?.id;
-        if (targetId) {
-          await supabase.from('profiles').update({
-            is_pro: true,
-            remove_branding: true
-          }).eq('id', targetId);
-        }
-
-        // Cache locally
-        if (profile?.username) {
-          localStorage.setItem(`chipng_pro_${profile.username}`, 'true');
-        }
-        if (profile?.id) {
-          localStorage.setItem(`chipng_pro_${profile.id}`, 'true');
-        }
+        await persistProToProfile(profile?.id);
+        notifyProActivated();
 
         toast.success('👑 Welcome to CHIP NG Pro! All executive features are now active.');
         if (onSuccess) onSuccess();
@@ -106,20 +120,8 @@ export default function ProUpgradeModal({
             contentName: `CHIP NG Pro Subscription (${billingCycle === 'annual' ? 'Annual Plan' : 'Monthly Plan'})`,
             numItems: 1,
           });
-          const targetId = profile?.id;
-          if (targetId) {
-            await supabase.from('profiles').update({
-              is_pro: true,
-              remove_branding: true
-            }).eq('id', targetId);
-          }
-
-          if (profile?.username) {
-            localStorage.setItem(`chipng_pro_${profile.username}`, 'true');
-          }
-          if (profile?.id) {
-            localStorage.setItem(`chipng_pro_${profile.id}`, 'true');
-          }
+          await persistProToProfile(profile?.id);
+          notifyProActivated();
 
           toast.success('👑 Welcome to CHIP NG Pro! All executive features are now unlocked.');
           if (onSuccess) onSuccess();
@@ -180,7 +182,9 @@ export default function ProUpgradeModal({
         {/* Header Ribbon */}
         <div className="p-6 sm:p-7 border-b border-neutral-100 dark:border-white/10 relative bg-gradient-to-br from-amber-500/10 via-transparent to-emerald-500/10">
           <button
+            type="button"
             onClick={onClose}
+            aria-label="Close upgrade modal"
             className="absolute top-5 right-5 w-8 h-8 rounded-full bg-neutral-100 dark:bg-white/10 hover:bg-neutral-200 dark:hover:bg-white/20 text-neutral-600 dark:text-neutral-300 flex items-center justify-center transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />

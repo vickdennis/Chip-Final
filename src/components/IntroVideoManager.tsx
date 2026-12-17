@@ -38,6 +38,7 @@ export default function IntroVideoManager({
   const [uploading, setUploading] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string>('');
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const urlSyncTimerRef = useRef<number | null>(null);
 
   const sampleVideos = [
     {
@@ -238,7 +239,27 @@ export default function IntroVideoManager({
     }
     setVideoUrl(newUrl);
     onUpdate({ intro_video_url: newUrl });
-    syncIntroVideo(newUrl, isEnabled);
+    if (urlSyncTimerRef.current) {
+      window.clearTimeout(urlSyncTimerRef.current);
+    }
+    urlSyncTimerRef.current = window.setTimeout(() => {
+      syncIntroVideo(newUrl, isEnabled);
+    }, 600);
+  };
+
+  const handleSaveUrlClick = async () => {
+    if (!isPro) {
+      onOpenUpgradeModal();
+      return;
+    }
+    const clean = videoUrl.trim();
+    if (!clean) {
+      toast.error('Please enter or upload a video URL first.');
+      return;
+    }
+    onUpdate({ intro_video_url: clean, intro_video_enabled: isEnabled });
+    await syncIntroVideo(clean, isEnabled);
+    toast.success('Intro video link saved to your profile!');
   };
 
   const handleToggleEnabled = (enabled: boolean) => {
@@ -253,6 +274,10 @@ export default function IntroVideoManager({
   };
 
   const handleRemoveVideo = () => {
+    if (!isPro) {
+      onOpenUpgradeModal();
+      return;
+    }
     setVideoUrl('');
     setIsEnabled(false);
     onUpdate({ intro_video_url: '', intro_video_enabled: false });
@@ -394,13 +419,22 @@ export default function IntroVideoManager({
                 <label className="block text-xs font-bold uppercase tracking-wider text-neutral-600 dark:text-neutral-300 mb-2">
                   Direct Video Link or Social Embed
                 </label>
-                <input
-                  type="url"
-                  value={videoUrl}
-                  onChange={(e) => handleUrlChange(e.target.value)}
-                  placeholder="https://... (MP4, MOV, YouTube, TikTok, Vimeo, Loom, Drive)"
-                  className="w-full px-4 py-2.5 bg-neutral-50 dark:bg-white/5 border border-neutral-200/80 dark:border-white/10 rounded-xl text-xs font-mono text-neutral-950 dark:text-white placeholder-neutral-400 outline-none focus:border-[#16a34a]"
-                />
+                <div className="flex gap-2">
+                  <input
+                    type="url"
+                    value={videoUrl}
+                    onChange={(e) => handleUrlChange(e.target.value)}
+                    placeholder="https://... (MP4, MOV, YouTube, TikTok, Vimeo, Loom, Drive)"
+                    className="flex-1 min-w-0 px-4 py-2.5 bg-neutral-50 dark:bg-white/5 border border-neutral-200/80 dark:border-white/10 rounded-xl text-xs font-mono text-neutral-950 dark:text-white placeholder-neutral-400 outline-none focus:border-[#16a34a]"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleSaveUrlClick}
+                    className="px-4 py-2.5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white font-bold text-xs shrink-0 transition-colors cursor-pointer"
+                  >
+                    Save
+                  </button>
+                </div>
                 <span className="text-[11px] text-neutral-400 mt-1 block">
                   Supports MP4, iPhone QuickTime (MOV), WebM, MKV, YouTube (Shorts & Videos), TikTok, Vimeo, Loom, Instagram, Google Drive, and Dropbox links.
                 </span>
