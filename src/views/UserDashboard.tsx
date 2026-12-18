@@ -26,7 +26,7 @@ import { WORLD_COUNTRIES } from '../utils/countryData';
 import { CurrencySelector } from '../components/CurrencySelector';
 import { SeoHead } from '../components/seo/SeoHead';
 import { trackFacebookPurchase } from '../utils/conversionAnalytics';
-import LocationMap, { DEFAULT_MAP_CENTER } from '../components/LocationMap';
+import LeafletMapView, { DEFAULT_LAGOS_CENTER } from '../components/LeafletMapView';
 
 export const SOCIAL_PLATFORMS = SOCIAL_PLATFORMS_CONFIG;
 
@@ -3098,22 +3098,22 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
                         </div>
                       )}
 
-                      <LocationMap
+                      <LeafletMapView
                         editable
-                        longitude={typeof profile.longitude === 'number' ? profile.longitude : DEFAULT_MAP_CENTER[0]}
-                        latitude={typeof profile.latitude === 'number' ? profile.latitude : DEFAULT_MAP_CENTER[1]}
+                        latitude={typeof profile.latitude === 'number' ? profile.latitude : DEFAULT_LAGOS_CENTER[0]}
+                        longitude={typeof profile.longitude === 'number' ? profile.longitude : DEFAULT_LAGOS_CENTER[1]}
                         zoom={11}
-                        height={300}
+                        height={480}
                         popupTitle={profile.full_name || profile.username || 'Your Location'}
                         popupSubtitle={profile.address || 'Click or drag marker to pin location'}
                         onLocationChange={handleMapPinChange}
                       />
 
                       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-500 dark:text-neutral-400">
-                        <span>Click anywhere on the map, drag the green marker, or use the GPS button to set your public profile pin.</span>
+                        <span>Click anywhere on the map, drag the marker, or use the locate button to set your public profile pin.</span>
                         <span className="font-mono font-semibold text-neutral-700 dark:text-neutral-300">
-                          {(typeof profile.latitude === 'number' ? profile.latitude : DEFAULT_MAP_CENTER[1]).toFixed(4)}° N,{' '}
-                          {(typeof profile.longitude === 'number' ? profile.longitude : DEFAULT_MAP_CENTER[0]).toFixed(4)}° E
+                          {(typeof profile.latitude === 'number' ? profile.latitude : DEFAULT_LAGOS_CENTER[0]).toFixed(4)}° N,{' '}
+                          {(typeof profile.longitude === 'number' ? profile.longitude : DEFAULT_LAGOS_CENTER[1]).toFixed(4)}° E
                         </span>
                       </div>
                     </div>

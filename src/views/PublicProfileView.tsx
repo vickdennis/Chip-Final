@@ -23,7 +23,7 @@ import { useCurrency } from '../context/CurrencyContext';
 import { formatCurrencyAmount } from '../utils/currency';
 import HolographicGalleryShowcase from '../components/HolographicGalleryShowcase';
 import { trackFacebookPurchase } from '../utils/conversionAnalytics';
-import LocationMap, { DEFAULT_MAP_CENTER } from '../components/LocationMap';
+import LeafletMapView, { DEFAULT_LAGOS_CENTER } from '../components/LeafletMapView';
 
 export default function PublicProfileView({ onNavigate, username, autoDownloadVCard }: { onNavigate?: (view: ViewState) => void, username?: string | null, autoDownloadVCard?: boolean }) {
   const { formatNgn, getCheckout } = useCurrency();
@@ -1010,8 +1010,8 @@ export default function PublicProfileView({ onNavigate, username, autoDownloadVC
                 Number.isFinite(profile.latitude) &&
                 typeof profile?.longitude === 'number' &&
                 Number.isFinite(profile.longitude);
-              const displayLat = hasCoords ? Number(profile.latitude) : DEFAULT_MAP_CENTER[1];
-              const displayLng = hasCoords ? Number(profile.longitude) : DEFAULT_MAP_CENTER[0];
+              const displayLat = hasCoords ? Number(profile.latitude) : DEFAULT_LAGOS_CENTER[0];
+              const displayLng = hasCoords ? Number(profile.longitude) : DEFAULT_LAGOS_CENTER[1];
               const mapsHref = hasCoords
                 ? `https://www.google.com/maps/search/?api=1&query=${displayLat},${displayLng}`
                 : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(profile.address)}`;
@@ -1041,11 +1041,11 @@ export default function PublicProfileView({ onNavigate, username, autoDownloadVC
                     </a>
                   </div>
 
-                  <LocationMap
-                    longitude={displayLng}
+                  <LeafletMapView
                     latitude={displayLat}
+                    longitude={displayLng}
                     zoom={11}
-                    height={260}
+                    height={320}
                     popupTitle={profile.full_name || profile.username || 'Location'}
                     popupSubtitle={profile.address || `${displayLat.toFixed(4)}° N, ${displayLng.toFixed(4)}° E`}
                     className="border-current/10"
