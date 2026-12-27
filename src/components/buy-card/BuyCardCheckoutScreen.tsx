@@ -8,7 +8,6 @@ import {
   RefreshCw,
   ShieldCheck,
   Lock,
-  MessageCircle,
   Loader2,
   AlertCircle,
   FileText,
@@ -19,6 +18,7 @@ import {
   Moon,
   Sun,
 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import {
   BuyCardProduct,
   NIGERIAN_STATES,
@@ -648,7 +648,7 @@ export function BuyCardCheckoutScreen({
               onClick={() => trackWhatsAppSupportClicked('checkout_header_help')}
               className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-neutral-700 dark:text-neutral-300 hover:text-[#16a34a] transition-colors whitespace-nowrap shrink-0"
             >
-              <MessageCircle className="w-4 h-4 text-[#16a34a]" />
+              <FaWhatsapp className="w-4 h-4 text-[#16a34a]" />
               <span className="hidden sm:inline">WhatsApp Help</span>
               <span className="sm:hidden">Help</span>
             </a>
@@ -792,7 +792,7 @@ export function BuyCardCheckoutScreen({
                         onClick={() => trackWhatsAppSupportClicked('checkout_error_fallback')}
                         className="inline-flex items-center gap-2 text-xs font-semibold text-[#16a34a] hover:underline"
                       >
-                        <MessageCircle className="w-4 h-4" />
+                        <FaWhatsapp className="w-4 h-4" />
                         Message CHIPNG Support on WhatsApp ({CHIPNG_DISPLAY_PHONE}) with {savedOrderRef}
                       </a>
                     )}
@@ -1536,7 +1536,7 @@ export function BuyCardCheckoutScreen({
                     <span>WhatsApp softcopy design proof before printing or engraving</span>
                   </div>
                   <div className="flex items-start gap-2.5">
-                    <MessageCircle className="w-4 h-4 text-[#16a34a] shrink-0 mt-0.5" />
+                    <FaWhatsapp className="w-4 h-4 text-[#16a34a] shrink-0 mt-0.5" />
                     <span>Direct Lekki studio WhatsApp support on {CHIPNG_DISPLAY_PHONE}</span>
                   </div>
                 </div>

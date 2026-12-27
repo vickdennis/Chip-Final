@@ -21,6 +21,7 @@ import {
   Building2,
   Cpu
 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import { toast } from '../components/Toast';
 import { downloadCsvFile, parseTimestamp } from '../utils/adminApi';
 
@@ -513,7 +514,7 @@ export default function AdminLeadsManager() {
                               rel="noreferrer"
                               className="px-3 py-1.5 rounded-xl bg-[#25D366]/15 hover:bg-[#25D366]/25 text-[#1ebc59] dark:text-[#25D366] font-bold text-xs flex items-center gap-1.5 transition-all"
                             >
-                              <MessageCircle className="w-3 h-3" />
+                              <FaWhatsapp className="w-3 h-3" />
                               <span>WhatsApp</span>
                             </a>
                           )}
@@ -592,7 +593,7 @@ export default function AdminLeadsManager() {
                             rel="noreferrer"
                             className="inline-flex items-center gap-1 bg-[#25D366]/15 text-[#1ebc59] dark:text-[#25D366] border border-[#25D366]/30 px-3 py-1 rounded-full text-xs font-semibold hover:bg-[#25D366]/25 transition-colors"
                           >
-                            <MessageCircle className="w-3 h-3" /> Chat <ArrowUpRight className="w-3 h-3" />
+                            <FaWhatsapp className="w-3 h-3" /> Chat <ArrowUpRight className="w-3 h-3" />
                           </a>
                         )}
                       </td>

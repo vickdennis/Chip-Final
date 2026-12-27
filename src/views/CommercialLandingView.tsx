@@ -26,6 +26,7 @@ import {
   Star,
   CheckCircle2
 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import BrandLogo from '../components/BrandLogo';
 import chipngExactTile from '../assets/images/chipng_exact_tile.png';
 import { SeoHead } from '../components/seo/SeoHead';
@@ -170,7 +171,7 @@ export default function CommercialLandingView({
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 px-5 py-3 rounded-full border border-neutral-300 dark:border-neutral-700 text-xs sm:text-sm font-semibold text-neutral-800 dark:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer"
                   >
-                    <MessageCircle className="w-4 h-4 text-emerald-500" />
+                    <FaWhatsapp className="w-4 h-4 text-emerald-500" />
                     <span>WhatsApp Concierge</span>
                   </a>
                 </div>

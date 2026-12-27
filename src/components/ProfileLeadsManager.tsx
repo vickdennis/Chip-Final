@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
   Users, 
-  MessageSquare, 
   Mail, 
   Download, 
   Search, 
@@ -25,6 +24,7 @@ import {
   CloudUpload,
   Link2
 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import { toast } from './Toast';
 import { supabase } from '../supabaseClient';
 import { downloadVCardClient } from '../utils/vcardGenerator';
@@ -886,7 +886,7 @@ export const ProfileLeadsManager: React.FC<ProfileLeadsManagerProps> = ({ profil
                         className="px-3.5 py-2 rounded-xl bg-[#25D366] hover:bg-[#20bd5a] text-black font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer shadow-xs"
                         title="Chat with contact on WhatsApp"
                       >
-                        <MessageSquare className="w-3.5 h-3.5 fill-current" />
+                        <FaWhatsapp className="w-3.5 h-3.5" />
                         <span>WhatsApp</span>
                       </a>
                     )}

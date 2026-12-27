@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'motion/react';
 import { CardCustomizationData } from './CardCustomizerModal';
-import { ShieldCheck, CheckCircle2, Copy, MessageCircle, ArrowRight, Sparkles, Building2, CreditCard, ChevronDown, ChevronUp, Lock, Loader2, AlertCircle } from 'lucide-react';
+import { ShieldCheck, CheckCircle2, Copy, ArrowRight, Sparkles, Building2, CreditCard, ChevronDown, ChevronUp, Lock, Loader2, AlertCircle } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import { trackTikTokEvent } from '../../utils/tiktokPixel';
 import { trackFacebookPurchase } from '../../utils/conversionAnalytics';
 import { DhlLogisticsLogo, GigLogisticsLogo, LogisticsTrustBanner } from './LogisticsLogos';
@@ -672,7 +673,7 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
                   onClick={handleTransferToWhatsApp}
                   className="w-full py-3.5 rounded-xl font-bold text-sm bg-[#25D366] text-black hover:bg-[#20bd5a] flex items-center justify-center gap-2 cursor-pointer shadow-lg shadow-emerald-950/50 active:scale-[0.99] transition-transform"
                 >
-                  <MessageCircle className="w-4 h-4 fill-current" />
+                  <FaWhatsapp className="w-4 h-4" />
                   <span>I Have Transferred • Send Receipt on WhatsApp</span>
                 </button>
 
@@ -796,7 +797,7 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
                 }}
                 className="flex-1 py-3.5 px-4 rounded-xl font-bold text-sm bg-[#25D366] text-black hover:bg-[#20bd5a] flex items-center justify-center gap-2 transition-all cursor-pointer shadow-lg shadow-emerald-950/40 active:scale-[0.99]"
               >
-                <MessageCircle className="w-4 h-4 fill-current" />
+                <FaWhatsapp className="w-4 h-4" />
                 <span>Upload Logo via WhatsApp Concierge</span>
               </button>
 

@@ -2,10 +2,10 @@ import React, { useRef } from 'react';
 import { 
   X, 
   UserPlus, 
-  MessageSquare, 
   ArrowRight,
   Sparkles
 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import { getInternationalWhatsAppUrl } from '../utils/countryData';
 import UniversalVideoPlayer, { UniversalVideoPlayerRef, parseUniversalVideoUrl } from './UniversalVideoPlayer';
 
@@ -122,7 +122,7 @@ export default function IntroVideoInterstitial({
                 onClick={onClose}
                 className="flex-1 py-3 px-4 rounded-xl bg-[#25D366] hover:bg-[#20b858] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors shadow-sm"
               >
-                <MessageSquare className="w-4 h-4" />
+                <FaWhatsapp className="w-4 h-4" />
                 <span>WhatsApp</span>
               </a>
             )}

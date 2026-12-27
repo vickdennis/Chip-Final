@@ -4,7 +4,6 @@ import {
   XCircle,
   Clock,
   Loader2,
-  MessageCircle,
   RefreshCw,
   ArrowLeft,
   ShieldCheck,
@@ -12,6 +11,7 @@ import {
   Sparkles,
   Lock,
 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import {
   formatNaira,
   buildChipngWhatsAppUrl,
@@ -455,7 +455,7 @@ export function PaymentStatusView({
                   onClick={() => trackWhatsAppSupportClicked('payment_success_page')}
                   className="flex-1 py-3.5 px-5 rounded-xl bg-[#16a34a] hover:bg-[#15803d] text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors"
                 >
-                  <MessageCircle className="w-4 h-4" />
+                  <FaWhatsapp className="w-4 h-4" />
                   Connect on WhatsApp for Design Proof
                 </a>
                 <button
@@ -518,7 +518,7 @@ export function PaymentStatusView({
                   onClick={() => trackWhatsAppSupportClicked('payment_pending_verification')}
                   className="flex-1 py-3.5 px-5 rounded-xl border border-neutral-300 dark:border-neutral-700 font-semibold text-sm flex items-center justify-center gap-2 hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 >
-                  <MessageCircle className="w-4 h-4 text-[#16a34a]" />
+                  <FaWhatsapp className="w-4 h-4 text-[#16a34a]" />
                   WhatsApp Support ({CHIPNG_DISPLAY_PHONE})
                 </a>
               </div>
@@ -591,7 +591,7 @@ export function PaymentStatusView({
                   onClick={() => trackWhatsAppSupportClicked('payment_failed_page')}
                   className="flex-1 py-3.5 px-5 rounded-xl border border-neutral-300 dark:border-neutral-700 font-semibold text-sm flex items-center justify-center gap-2 hover:bg-neutral-100 dark:hover:bg-neutral-800"
                 >
-                  <MessageCircle className="w-4 h-4 text-[#16a34a]" />
+                  <FaWhatsapp className="w-4 h-4 text-[#16a34a]" />
                   Chat on WhatsApp ({CHIPNG_DISPLAY_PHONE})
                 </a>
               </div>

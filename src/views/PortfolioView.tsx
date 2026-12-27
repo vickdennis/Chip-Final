@@ -15,7 +15,6 @@ import {
   Twitter, 
   Send, 
   Mail, 
-  MessageCircle, 
   Instagram, 
   Code2, 
   Sparkles, 
@@ -31,6 +30,7 @@ import {
   Upload,
   Loader2
 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import { Helmet } from 'react-helmet-async';
 import { toast } from '../components/Toast';
 import { supabase } from '../supabaseClient';
@@ -526,7 +526,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({ onNavigate }) => {
                   rel="noopener noreferrer"
                   className="px-3 py-2 rounded-xl border border-white/10 bg-white/[0.02] hover:bg-white/[0.07] text-white/80 hover:text-white transition-all flex items-center gap-2 cursor-pointer"
                 >
-                  <MessageCircle className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                  <FaWhatsapp className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
                   <span className="truncate">WhatsApp</span>
                 </a>
               )}
@@ -1025,7 +1025,7 @@ export const PortfolioView: React.FC<PortfolioViewProps> = ({ onNavigate }) => {
                   rel="noopener noreferrer"
                   className="w-full py-3 rounded-xl bg-[#25D366] text-black font-bold text-xs flex items-center justify-center gap-2 hover:bg-[#20bd5a] transition-colors shadow-md"
                 >
-                  <MessageCircle className="w-4 h-4 fill-current" />
+                  <FaWhatsapp className="w-4 h-4" />
                   <span>Chat on WhatsApp</span>
                 </a>
               )}

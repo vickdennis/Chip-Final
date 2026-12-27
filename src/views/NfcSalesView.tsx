@@ -17,7 +17,6 @@ import {
   Briefcase,
   ShieldCheck,
   Truck,
-  MessageCircle,
   Mail,
   MapPin,
   Star,
@@ -1532,7 +1531,7 @@ function BuyCardSalesExperience({
                 onClick={() => trackWhatsAppSupportClicked('funnel_footer_whatsapp')}
                 className="inline-flex items-center gap-1 font-semibold text-neutral-900 dark:text-white hover:text-[#16a34a]"
               >
-                <MessageCircle className="w-3.5 h-3.5 text-[#16a34a]" /> WhatsApp {CHIPNG_DISPLAY_PHONE}
+                <FaWhatsapp className="w-3.5 h-3.5 text-[#16a34a]" /> WhatsApp {CHIPNG_DISPLAY_PHONE}
               </a>
             </p>
           </div>
@@ -1563,7 +1562,7 @@ function BuyCardSalesExperience({
             onClick={() => trackWhatsAppSupportClicked('mobile_sticky_bar')}
             className="h-11 w-11 rounded-xl border border-neutral-300 dark:border-neutral-700 flex items-center justify-center text-[#16a34a] shrink-0"
           >
-            <MessageCircle className="w-5 h-5" />
+            <FaWhatsapp className="w-5 h-5" />
           </a>
         </div>
       )}

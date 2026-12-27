@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../supabaseClient';
-import { MessageCircle, CheckCircle } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import InternationalPhoneInput from './InternationalPhoneInput';
 import { formatToInternationalE164 } from '../utils/countryData';
 import { toast } from './Toast';
@@ -89,7 +90,7 @@ export function LeadForm({ postSlug, postTitle, source, onSuccess }: LeadFormPro
       {source === 'inline' && (
         <div className="mb-4 text-center">
           <h3 className="text-xl font-bold font-sans text-neutral-900 dark:text-white flex justify-center items-center gap-2">
-            <MessageCircle className="text-[#25D366] w-6 h-6" /> Get NFC Card Price on WhatsApp
+            <FaWhatsapp className="text-[#25D366] w-6 h-6" /> Get NFC Card Price on WhatsApp
           </h3>
           <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">We reply in 5 minutes. ₦12,500 launch price.</p>
         </div>
@@ -98,7 +99,7 @@ export function LeadForm({ postSlug, postTitle, source, onSuccess }: LeadFormPro
       <form onSubmit={handleSubmit} className={source === 'inline' ? "flex flex-col gap-4 max-w-md mx-auto" : "flex flex-col sm:flex-row gap-3 max-w-4xl mx-auto items-center"}>
         {source === 'sticky' && (
           <div className="text-sm font-bold whitespace-nowrap text-neutral-900 dark:text-white mb-2 sm:mb-0 mr-2 flex items-center gap-2">
-            <MessageCircle className="text-[#25D366] w-5 h-5" /> Want an NFC Card in Lagos?
+            <FaWhatsapp className="text-[#25D366] w-5 h-5" /> Want an NFC Card in Lagos?
           </div>
         )}
         <input 

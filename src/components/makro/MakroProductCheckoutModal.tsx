@@ -9,7 +9,6 @@ import {
   CreditCard, 
   Building2, 
   Copy, 
-  MessageCircle, 
   ArrowRight, 
   Lock, 
   Loader2, 
@@ -19,6 +18,7 @@ import {
   Smartphone,
   ExternalLink
 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import { ShopProduct } from './MakroShop';
 import { trackTikTokEvent } from '../../utils/tiktokPixel';
 import { trackFacebookPurchase } from '../../utils/conversionAnalytics';
@@ -539,7 +539,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
                   rel="noopener noreferrer"
                   className="flex-1 py-3 px-5 rounded-full bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-2 hover:bg-emerald-700 transition-colors shadow-md"
                 >
-                  <MessageCircle className="w-4 h-4" />
+                  <FaWhatsapp className="w-4 h-4" />
                   <span>WhatsApp Concierge Tracking</span>
                 </a>
                 <button
@@ -1080,7 +1080,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
                         onClick={handleBankTransferWhatsAppProof}
                         className="group flex items-center gap-2 px-6 sm:px-8 py-3.5 rounded-full bg-emerald-600 text-white font-black text-xs sm:text-sm hover:bg-emerald-700 active:scale-95 transition-all shadow-lg cursor-pointer"
                       >
-                        <MessageCircle className="w-4 h-4" />
+                        <FaWhatsapp className="w-4 h-4" />
                         <span>Send Transfer Proof on WhatsApp</span>
                       </button>
                     )}

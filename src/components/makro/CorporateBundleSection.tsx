@@ -9,7 +9,6 @@ import {
   Truck, 
   ArrowRight, 
   Download, 
-  MessageSquare, 
   CreditCard, 
   Users, 
   Layers, 
@@ -22,6 +21,7 @@ import {
   Smartphone,
   Star
 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import { ViewState } from '../../App';
 import { openPaystackPayment } from '../../utils/paystackClient';
 import { toast } from '../Toast';
@@ -422,7 +422,7 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
                     rel="noopener noreferrer"
                     className="py-3 px-4 rounded-full border border-emerald-500/30 bg-emerald-500/10 hover:bg-emerald-500/20 text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center justify-center gap-2 transition-all"
                   >
-                    <MessageSquare className="w-4 h-4 text-emerald-500" />
+                    <FaWhatsapp className="w-4 h-4 text-emerald-500" />
                     <span>WhatsApp VIP Concierge</span>
                   </a>
                 </div>
@@ -562,7 +562,7 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
                 rel="noopener noreferrer"
                 className="w-full sm:w-auto px-6 py-3.5 rounded-full border border-neutral-700 bg-neutral-900 hover:bg-neutral-850 text-white font-bold text-sm flex items-center justify-center gap-2 transition-all"
               >
-                <MessageSquare className="w-4 h-4 text-[#16a34a]" />
+                <FaWhatsapp className="w-4 h-4 text-[#16a34a]" />
                 <span>Speak with Sales on WhatsApp</span>
               </a>
             </div>
@@ -910,7 +910,7 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
                     rel="noopener noreferrer"
                     className="flex-1 py-3 px-4 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
                   >
-                    <MessageSquare className="w-4 h-4" />
+                    <FaWhatsapp className="w-4 h-4" />
                     <span>Send Proof on WhatsApp</span>
                   </a>
 

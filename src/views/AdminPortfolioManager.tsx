@@ -12,7 +12,6 @@ import {
   Github, 
   Linkedin, 
   Twitter, 
-  MessageCircle, 
   Instagram, 
   Send, 
   Mail, 
@@ -27,6 +26,7 @@ import {
   X,
   Image as ImageIcon
 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import { supabase } from '../supabaseClient';
 import { toast } from '../components/Toast';
 import { getAdminAuthHeaders } from '../utils/adminApi';
@@ -1001,7 +1001,7 @@ export const AdminPortfolioManager: React.FC = () => {
 
             <div>
               <label className="block text-xs font-semibold uppercase text-neutral-500 mb-1.5 flex items-center gap-1.5">
-                <MessageCircle className="w-3.5 h-3.5 text-emerald-500" />
+                <FaWhatsapp className="w-3.5 h-3.5 text-emerald-500" />
                 <span>WhatsApp Link</span>
               </label>
               <input

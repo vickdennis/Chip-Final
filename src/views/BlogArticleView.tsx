@@ -6,8 +6,9 @@ import { MakroNavbar } from '../components/makro/MakroNavbar';
 import { MakroFooter } from '../components/makro/MakroFooter';
 import {
   ArrowLeft, Clock, Calendar, Check, Link2,
-  Share2, ArrowRight, MessageCircle, Twitter, Linkedin, Facebook, Edit3
+  Share2, ArrowRight, Twitter, Linkedin, Facebook, Edit3
 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import { format } from 'date-fns';
 import SanitizedBlogContent from '../components/blog/SanitizedBlogContent';
 import { calculateReadingTime, extractCleanExcerpt } from '../utils/sanitizeHtml';
@@ -417,7 +418,7 @@ export default function BlogArticleView({
                 className="p-2 rounded-full border border-neutral-200 dark:border-neutral-800 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors cursor-pointer"
                 title="Share on WhatsApp"
               >
-                <MessageCircle className="w-3.5 h-3.5" />
+                <FaWhatsapp className="w-3.5 h-3.5" />
               </button>
 
               {/* Twitter / X */}
@@ -498,7 +499,7 @@ export default function BlogArticleView({
               onClick={handleShareWhatsApp}
               className="px-4 py-2 rounded-full bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <MessageCircle className="w-3.5 h-3.5" />
+              <FaWhatsapp className="w-3.5 h-3.5" />
               <span>Share on WhatsApp</span>
             </button>
           </div>
@@ -533,7 +534,7 @@ export default function BlogArticleView({
                   rel="noopener noreferrer"
                   className="px-5 py-3 rounded-full border border-white/20 text-white text-xs font-semibold hover:bg-white/10 transition-colors flex items-center gap-2"
                 >
-                  <MessageCircle className="w-3.5 h-3.5 text-emerald-400" />
+                  <FaWhatsapp className="w-3.5 h-3.5 text-emerald-400" />
                   <span>Order via WhatsApp</span>
                 </a>
               </div>
