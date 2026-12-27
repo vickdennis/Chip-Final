@@ -32,6 +32,7 @@ import {
   X,
   ZoomIn,
 } from 'lucide-react';
+import { FaWhatsapp } from 'react-icons/fa6';
 import { SeoHead } from '../components/seo/SeoHead';
 import { BUY_CARD_META, BUY_CARD_SCHEMA_JSON_LD } from '../utils/buyCardSeo';
 import {
@@ -535,7 +536,7 @@ function BuyCardSalesExperience({
               onClick={() => trackWhatsAppSupportClicked('funnel_header_whatsapp')}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-neutral-300 dark:border-neutral-700 text-xs font-semibold text-neutral-800 dark:text-neutral-200 hover:border-[#16a34a] hover:text-[#16a34a] transition-colors whitespace-nowrap shrink-0 min-h-[38px]"
             >
-              <MessageCircle className="w-4 h-4 text-[#16a34a]" />
+              <FaWhatsapp className="w-4 h-4 text-[#16a34a]" />
               <span className="hidden sm:inline">WhatsApp Order</span>
               <span className="sm:hidden">WhatsApp</span>
             </a>
@@ -1502,7 +1503,7 @@ function BuyCardSalesExperience({
                 onClick={() => trackWhatsAppSupportClicked('bottom_cta')}
                 className="w-full sm:w-auto px-7 py-4 rounded-xl border border-neutral-300 dark:border-neutral-700 hover:border-[#16a34a] text-neutral-950 dark:text-white font-bold text-sm flex items-center justify-center gap-2 transition-colors min-h-[52px] whitespace-nowrap"
               >
-                <MessageCircle className="w-4 h-4 text-[#16a34a]" />
+                <FaWhatsapp className="w-4 h-4 text-[#16a34a]" />
                 Order / Chat on WhatsApp ({CHIPNG_DISPLAY_PHONE})
               </a>
             </div>
