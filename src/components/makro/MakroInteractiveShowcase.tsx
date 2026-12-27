@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Smartphone, CreditCard, BarChart2, Check, ArrowRight, Download, ExternalLink, Zap, Radio, Globe, UserCheck, Shield } from 'lucide-react';
 import { downloadVCardClient } from '../../utils/vcardGenerator';
 import { useCurrency } from '../../context/CurrencyContext';
+import chipngExactTile from '../../assets/images/chipng_exact_tile.png';
 
 export const MakroInteractiveShowcase: React.FC<{ onGetStarted: () => void }> = ({ onGetStarted }) => {
   const { currency, isInternational, formatNgn } = useCurrency();
@@ -253,15 +254,15 @@ export const MakroInteractiveShowcase: React.FC<{ onGetStarted: () => void }> = 
                   {/* Avatar */}
                   <div className="relative w-16 h-16 rounded-full mx-auto overflow-hidden ring-4 ring-[#16a34a]">
                     <img
-                      src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=200&auto=format&fit=crop&q=80"
-                      alt="Creator avatar"
-                      className="w-full h-full object-cover"
+                      src={chipngExactTile}
+                      alt="CHIPNG Logo"
+                      className="w-full h-full object-contain bg-[#efede6] p-1"
                     />
                   </div>
 
                   <div>
                     <h4 className="text-base font-bold text-neutral-950 dark:text-white flex items-center justify-center gap-1">
-                      Amara Nwosu
+                      Victor Okoye
                       <span className="w-4 h-4 rounded-full bg-[#16a34a] text-white text-[10px] flex items-center justify-center font-bold">✓</span>
                     </h4>
                     <p className="text-xs text-neutral-500">Design Director · Studio Kora</p>
