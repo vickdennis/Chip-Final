@@ -23,7 +23,7 @@ import IntroVideoManager from '../components/IntroVideoManager';
 import { useCurrency } from '../context/CurrencyContext';
 import { formatCurrencyAmount, getInternationalShippingNgn } from '../utils/currency';
 import { WORLD_COUNTRIES } from '../utils/countryData';
-import { checkCurrentAccountDisabled, saveDisabledAccountNotice } from '../utils/accountStatus';
+import { checkCurrentAccountDisabled, saveDisabledAccountNotice, hasDisabledMarker, withDisabledMarker } from '../utils/accountStatus';
 import { CurrencySelector } from '../components/CurrencySelector';
 import { SeoHead } from '../components/seo/SeoHead';
 import { trackFacebookPurchase } from '../utils/conversionAnalytics';
@@ -1044,8 +1044,8 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
       }
 
       let { data: profileData } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
-      const disabledCheck = profileData?.is_disabled === true
-        ? { disabled: true, reason: profileData.disabled_reason || null }
+      const disabledCheck = (profileData?.is_disabled === true || hasDisabledMarker(profileData?.unlocked_themes))
+        ? { disabled: true, reason: profileData?.disabled_reason || null }
         : await checkCurrentAccountDisabled();
       if (disabledCheck.disabled) {
         saveDisabledAccountNotice(disabledCheck.reason);
@@ -1360,9 +1360,20 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
         theme: profile.theme || 'default',
         bg_color: profile.bg_color || '#000000',
         text_color: profile.text_color || '#ffffff',
-        use_gradient: !!profile.use_gradient,
-        unlocked_themes: profile.unlocked_themes || []
+        use_gradient: !!profile.use_gradient
       };
+
+      const { data: latestStatusRow } = await supabase
+        .from('profiles')
+        .select('unlocked_themes')
+        .eq('id', user.id)
+        .maybeSingle();
+      if (hasDisabledMarker(latestStatusRow?.unlocked_themes)) {
+        saveDisabledAccountNotice(null);
+        await supabase.auth.signOut().catch(() => {});
+        if (onNavigate) onNavigate('login');
+        return;
+      }
 
       const optionalProfileColumns = [
         'intro_video_url',
@@ -1372,7 +1383,6 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
         'crm_webhook_url',
         'crm_provider',
         'pro_tier',
-        'unlocked_themes',
         'is_pro',
       ];
 
@@ -1577,7 +1587,10 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) return;
 
-      const newUnlocked = [...(profile.unlocked_themes || []), theme.id];
+      const existingThemes = Array.isArray(profile.unlocked_themes) ? profile.unlocked_themes : [];
+      const newUnlocked = hasDisabledMarker(existingThemes)
+        ? withDisabledMarker([...existingThemes, theme.id])
+        : Array.from(new Set([...existingThemes, theme.id]));
       
       const reference = `THEME_${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
       const { error: purchaseError } = await supabase.from('purchases').insert([{

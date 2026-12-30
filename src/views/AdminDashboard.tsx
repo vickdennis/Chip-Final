@@ -24,6 +24,7 @@ import BrandLogo from '../components/BrandLogo';
 import { SocialMediaIconBadge } from '../components/social/SocialMediaIconBadge';
 import InternationalPhoneInput from '../components/InternationalPhoneInput';
 import { getAdminAuthHeaders, parseTimestamp, getProductPreviewImage, SUPER_ADMIN_ALLOWLIST } from '../utils/adminApi';
+import { hasDisabledMarker, withDisabledMarker, withoutDisabledMarker } from '../utils/accountStatus';
 import { SeoHead } from '../components/seo/SeoHead';
 import type { SuperAdminAnalyticsPayload } from '../server/adminAnalyticsService';
 
@@ -499,13 +500,13 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
       setUserCredentials(credMap);
     } catch (e) {}
 
-    // Fetch disabled user accounts list from backend (merges SQLite + Supabase profiles.is_disabled)
+    // Fetch disabled user accounts list from backend (authoritative Supabase marker + is_disabled + SQLite)
     try {
       const authHeaders = await getAdminAuthHeaders();
       const disRes = await fetch('/api/admin/disabled-users', { headers: authHeaders });
       if (disRes.ok) {
         const disJson = await disRes.json();
-        if (disJson?.disabledUsers && typeof disJson.disabledUsers === 'object') {
+        if (disJson?.success === true && disJson?.disabledUsers && typeof disJson.disabledUsers === 'object') {
           setDisabledUsersMap(disJson.disabledUsers);
         }
       }
@@ -664,6 +665,7 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
   const isUserDisabled = (u: any): boolean => {
     if (!u) return false;
     if (u.is_disabled === true) return true;
+    if (hasDisabledMarker(u.unlocked_themes)) return true;
     const idKey = u.id ? String(u.id) : '';
     if (idKey && disabledUsersMap[idKey]?.disabled) return true;
     const emailKey = String(u.email || '').toLowerCase().trim();
@@ -690,8 +692,8 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
         }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.success) {
-        toast.error(data?.error || `Failed to ${shouldDisable ? 'disable' : 'enable'} account.`);
+      if (!res.ok || !data?.success || data.durableRemote === false) {
+        toast.error(data?.error || `Failed to save ${shouldDisable ? 'disabled' : 'enabled'} status to database.`);
         return;
       }
 
@@ -709,9 +711,31 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
         }
         return next;
       });
-      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, is_disabled: shouldDisable } : u)));
+      setUsers((prev) =>
+        prev.map((u) =>
+          u.id === userId
+            ? {
+                ...u,
+                is_disabled: shouldDisable,
+                unlocked_themes: shouldDisable
+                  ? withDisabledMarker(u.unlocked_themes)
+                  : withoutDisabledMarker(u.unlocked_themes),
+              }
+            : u
+        )
+      );
       if (editingUser?.id === userId) {
-        setEditingUser((prev: any) => (prev ? { ...prev, is_disabled: shouldDisable } : prev));
+        setEditingUser((prev: any) =>
+          prev
+            ? {
+                ...prev,
+                is_disabled: shouldDisable,
+                unlocked_themes: shouldDisable
+                  ? withDisabledMarker(prev.unlocked_themes)
+                  : withoutDisabledMarker(prev.unlocked_themes),
+              }
+            : prev
+        );
       }
 
       if (shouldDisable) {

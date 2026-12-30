@@ -727,6 +727,25 @@ const SUPER_ADMIN_ALLOWLIST = new Set([
   'support@chipng.com',
 ]);
 
+const DISABLED_PROFILE_MARKER = '__chipng_account_disabled__';
+
+function hasDisabledMarker(unlockedThemes: unknown): boolean {
+  return Array.isArray(unlockedThemes) && unlockedThemes.includes(DISABLED_PROFILE_MARKER);
+}
+
+function withDisabledMarker(unlockedThemes: unknown): string[] {
+  const list = Array.isArray(unlockedThemes)
+    ? unlockedThemes.filter((t): t is string => typeof t === 'string' && t !== DISABLED_PROFILE_MARKER)
+    : [];
+  return [...list, DISABLED_PROFILE_MARKER];
+}
+
+function withoutDisabledMarker(unlockedThemes: unknown): string[] {
+  return Array.isArray(unlockedThemes)
+    ? unlockedThemes.filter((t): t is string => typeof t === 'string' && t !== DISABLED_PROFILE_MARKER)
+    : [];
+}
+
 async function isAccountDisabledLocalOrRemote(
   supabaseClient: any,
   userId?: string | null,
@@ -734,6 +753,59 @@ async function isAccountDisabledLocalOrRemote(
 ): Promise<{ disabled: boolean; reason: string | null }> {
   const cleanId = userId ? String(userId).trim() : '';
   const cleanEmail = email ? String(email).trim().toLowerCase() : '';
+
+  let remoteChecked = false;
+  let remoteFoundRow = false;
+
+  // 1. Authoritative check: durable marker stored in profiles.unlocked_themes (works without schema migration)
+  if (cleanId) {
+    try {
+      const { data: markerProf, error: mErr } = await supabaseClient
+        .from('profiles')
+        .select('unlocked_themes')
+        .eq('id', cleanId)
+        .maybeSingle();
+      if (!mErr) {
+        remoteChecked = true;
+        if (markerProf) {
+          remoteFoundRow = true;
+          if (hasDisabledMarker(markerProf.unlocked_themes)) {
+            return { disabled: true, reason: null };
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // 2. Native profiles.is_disabled column check (isolated so missing column 42703 never aborts marker check)
+  if (cleanId) {
+    try {
+      const { data: prof, error: pErr } = await supabaseClient
+        .from('profiles')
+        .select('is_disabled, disabled_reason')
+        .eq('id', cleanId)
+        .maybeSingle();
+      if (!pErr && prof?.is_disabled === true) {
+        return { disabled: true, reason: prof.disabled_reason || null };
+      }
+    } catch {}
+  }
+
+  // If Supabase responded cleanly with the user's profile row and neither flag marks it disabled,
+  // clear any stale local SQLite entry so a manual re-enable is never overridden.
+  if (remoteChecked && remoteFoundRow) {
+    try {
+      if (cleanId) {
+        db.prepare('DELETE FROM disabled_accounts WHERE user_id = ? OR account_key = ?').run(cleanId, cleanId);
+      }
+      if (cleanEmail) {
+        db.prepare('DELETE FROM disabled_accounts WHERE lower(email) = ? OR lower(account_key) = ?').run(cleanEmail, cleanEmail);
+      }
+    } catch {}
+    return { disabled: false, reason: null };
+  }
+
+  // 3. Fallback to local SQLite store only when remote profile row could not be read
   try {
     if (cleanId) {
       const row = db.prepare(
@@ -749,19 +821,6 @@ async function isAccountDisabledLocalOrRemote(
       ).get(cleanEmail, cleanEmail) as { disabled: number; reason: string | null } | undefined;
       if (row?.disabled === 1) {
         return { disabled: true, reason: row.reason || null };
-      }
-    }
-  } catch {}
-
-  try {
-    if (cleanId) {
-      const { data: prof, error: pErr } = await supabaseClient
-        .from('profiles')
-        .select('is_disabled, disabled_reason')
-        .eq('id', cleanId)
-        .maybeSingle();
-      if (!pErr && prof?.is_disabled === true) {
-        return { disabled: true, reason: prof.disabled_reason || null };
       }
     }
   } catch {}
@@ -1387,9 +1446,19 @@ async function startServer() {
           bg_color: profile.bg_color || '#000000',
           text_color: profile.text_color || '#ffffff',
           use_gradient: !!profile.use_gradient,
-          enterprise_id: profile.enterprise_id || null,
-          unlocked_themes: profile.unlocked_themes || []
+          enterprise_id: profile.enterprise_id || null
         };
+
+        if (Array.isArray(profile.unlocked_themes)) {
+          const { data: existingProf } = await supabase
+            .from('profiles')
+            .select('unlocked_themes')
+            .eq('id', profile_id)
+            .maybeSingle();
+          cleanProfile.unlocked_themes = hasDisabledMarker(existingProf?.unlocked_themes)
+            ? withDisabledMarker(profile.unlocked_themes)
+            : withoutDisabledMarker(profile.unlocked_themes);
+        }
 
         if (typeof profile.is_whatsapp === 'boolean') {
           cleanProfile.is_whatsapp = profile.is_whatsapp;
@@ -1808,21 +1877,39 @@ async function startServer() {
     }
   });
 
-  app.get('/api/admin/disabled-users', async (_req, res) => {
+  app.get('/api/admin/disabled-users', async (req: any, res) => {
     try {
       const disabledMap: Record<string, { disabled: boolean; reason: string | null; updated_at?: string | null }> = {};
+      const remoteEnabledKeys = new Set<string>();
+      const supabase = getSupabase();
+      const callerClient = getSupabaseForRequest(req);
+
+      // 1. Authoritative check: durable marker stored in profiles.unlocked_themes
       try {
-        const rows = db.prepare('SELECT account_key, user_id, email, disabled, reason, updated_at FROM disabled_accounts WHERE disabled = 1').all() as any[];
-        for (const r of rows) {
-          const entry = { disabled: true, reason: r.reason || null, updated_at: r.updated_at || null };
-          if (r.user_id) disabledMap[String(r.user_id)] = entry;
-          if (r.email) disabledMap[String(r.email).toLowerCase().trim()] = entry;
-          if (r.account_key) disabledMap[String(r.account_key).toLowerCase().trim()] = entry;
+        const { data: markerRows, error: markerErr } = await callerClient
+          .from('profiles')
+          .select('id, email, contact_email, unlocked_themes, updated_at');
+        if (!markerErr && Array.isArray(markerRows)) {
+          for (const row of markerRows) {
+            const idKey = row.id ? String(row.id) : '';
+            const emailKey = row.email ? String(row.email).toLowerCase().trim() : '';
+            const contactKey = row.contact_email ? String(row.contact_email).toLowerCase().trim() : '';
+            if (hasDisabledMarker(row.unlocked_themes)) {
+              const entry = { disabled: true, reason: null, updated_at: row.updated_at || null };
+              if (idKey) disabledMap[idKey] = entry;
+              if (emailKey) disabledMap[emailKey] = entry;
+              if (contactKey) disabledMap[contactKey] = entry;
+            } else {
+              if (idKey) remoteEnabledKeys.add(idKey);
+              if (emailKey) remoteEnabledKeys.add(emailKey);
+              if (contactKey) remoteEnabledKeys.add(contactKey);
+            }
+          }
         }
       } catch {}
 
+      // 2. Native profiles.is_disabled column (separate try/catch so missing column never aborts marker query)
       try {
-        const supabase = getSupabase();
         const { data: spRows, error: spErr } = await supabase
           .from('profiles')
           .select('id, email, contact_email, is_disabled, disabled_reason, updated_at')
@@ -1830,10 +1917,30 @@ async function startServer() {
         if (!spErr && Array.isArray(spRows)) {
           for (const row of spRows) {
             const entry = { disabled: true, reason: row.disabled_reason || null, updated_at: row.updated_at || null };
-            if (row.id) disabledMap[String(row.id)] = entry;
-            if (row.email) disabledMap[String(row.email).toLowerCase().trim()] = entry;
-            if (row.contact_email) disabledMap[String(row.contact_email).toLowerCase().trim()] = entry;
+            const idKey = row.id ? String(row.id) : '';
+            const emailKey = row.email ? String(row.email).toLowerCase().trim() : '';
+            const contactKey = row.contact_email ? String(row.contact_email).toLowerCase().trim() : '';
+            if (idKey) { disabledMap[idKey] = entry; remoteEnabledKeys.delete(idKey); }
+            if (emailKey) { disabledMap[emailKey] = entry; remoteEnabledKeys.delete(emailKey); }
+            if (contactKey) { disabledMap[contactKey] = entry; remoteEnabledKeys.delete(contactKey); }
           }
+        }
+      } catch {}
+
+      // 3. Merge local SQLite rows only when not explicitly enabled in Supabase
+      try {
+        const rows = db.prepare('SELECT account_key, user_id, email, disabled, reason, updated_at FROM disabled_accounts WHERE disabled = 1').all() as any[];
+        for (const r of rows) {
+          const idKey = r.user_id ? String(r.user_id) : '';
+          const emailKey = r.email ? String(r.email).toLowerCase().trim() : '';
+          const accKey = r.account_key ? String(r.account_key).toLowerCase().trim() : '';
+          if ((idKey && remoteEnabledKeys.has(idKey)) || (emailKey && remoteEnabledKeys.has(emailKey)) || (accKey && remoteEnabledKeys.has(accKey))) {
+            continue;
+          }
+          const entry = { disabled: true, reason: r.reason || null, updated_at: r.updated_at || null };
+          if (idKey) disabledMap[idKey] = entry;
+          if (emailKey) disabledMap[emailKey] = entry;
+          if (accKey) disabledMap[accKey] = entry;
         }
       } catch {}
 
@@ -1864,32 +1971,55 @@ async function startServer() {
       const supabase = getSupabase();
       const callerClient = getSupabaseForRequest(req);
 
-      if (cleanUserId && !cleanEmail) {
-        const { data: prof } = await supabase
+      let targetProfile: { id: string; email?: string | null; contact_email?: string | null; unlocked_themes?: unknown } | null = null;
+      if (cleanUserId) {
+        const { data: prof } = await callerClient
           .from('profiles')
-          .select('email, contact_email')
+          .select('id, email, contact_email, unlocked_themes')
           .eq('id', cleanUserId)
           .maybeSingle();
-        if (prof) {
-          cleanEmail = String(prof.email || prof.contact_email || '').trim().toLowerCase();
+        if (prof) targetProfile = prof;
+      }
+      if (!targetProfile && cleanEmail) {
+        const { data: profByEmail } = await callerClient
+          .from('profiles')
+          .select('id, email, contact_email, unlocked_themes')
+          .ilike('email', cleanEmail)
+          .limit(1)
+          .maybeSingle();
+        if (profByEmail) {
+          targetProfile = profByEmail;
+        } else {
+          const { data: profByContact } = await callerClient
+            .from('profiles')
+            .select('id, email, contact_email, unlocked_themes')
+            .ilike('contact_email', cleanEmail)
+            .limit(1)
+            .maybeSingle();
+          if (profByContact) targetProfile = profByContact;
         }
+      }
+      if (targetProfile && !cleanEmail) {
+        cleanEmail = String(targetProfile.email || targetProfile.contact_email || '').trim().toLowerCase();
       }
 
       let authBanned = false;
-      let resolvedAuthId = cleanUserId;
+      let resolvedAuthId = targetProfile?.id || cleanUserId;
       let rpcUpdated = false;
       let profileUpdated = false;
+      let markerUpdated = false;
+      let adminClient: any = null;
 
       // 1. Native Supabase Auth ban / unban (requires service_role key)
       const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '').trim();
       if (serviceRoleKey) {
         try {
-          const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+          adminClient = createClient(supabaseUrl, serviceRoleKey, {
             auth: { persistSession: false, autoRefreshToken: false }
           });
           const banDuration = shouldDisable ? '876000h' : 'none';
-          if (cleanUserId) {
-            const { data: admData, error: admErr } = await adminClient.auth.admin.updateUserById(cleanUserId, {
+          if (resolvedAuthId) {
+            const { data: admData, error: admErr } = await adminClient.auth.admin.updateUserById(resolvedAuthId, {
               ban_duration: banDuration
             });
             if (!admErr) {
@@ -1937,7 +2067,7 @@ async function startServer() {
       // 3. Direct profiles.is_disabled update (gracefully ignored if column not yet migrated)
       if (!profileUpdated && (resolvedAuthId || cleanUserId)) {
         try {
-          const { error: pErr } = await callerClient
+          const { data: pData, error: pErr } = await (adminClient || callerClient)
             .from('profiles')
             .update({
               is_disabled: shouldDisable,
@@ -1945,12 +2075,57 @@ async function startServer() {
               disabled_reason: shouldDisable ? cleanReason : null,
               updated_at: new Date().toISOString()
             })
-            .eq('id', resolvedAuthId || cleanUserId);
-          if (!pErr) profileUpdated = true;
+            .eq('id', resolvedAuthId || cleanUserId)
+            .select('id');
+          if (!pErr && Array.isArray(pData) && pData.length > 0) profileUpdated = true;
         } catch {}
       }
 
-      // 4. Durable local SQLite store (ensures immediate login enforcement even before SQL migration)
+      // 4. Authoritative durable Supabase marker in profiles.unlocked_themes (works without SQL migration)
+      const markerTargetId = targetProfile?.id || resolvedAuthId || cleanUserId;
+      if (markerTargetId) {
+        const nextUnlocked = shouldDisable
+          ? withDisabledMarker(targetProfile?.unlocked_themes)
+          : withoutDisabledMarker(targetProfile?.unlocked_themes);
+        const nowIso = new Date().toISOString();
+        const tryMarkerUpdate = async (client: any): Promise<boolean> => {
+          try {
+            const { data: mData, error: mErr } = await client
+              .from('profiles')
+              .update({
+                unlocked_themes: nextUnlocked,
+                updated_at: nowIso
+              })
+              .eq('id', markerTargetId)
+              .select('id, unlocked_themes');
+            if (!mErr && Array.isArray(mData) && mData.length > 0) {
+              const hasIt = hasDisabledMarker(mData[0]?.unlocked_themes);
+              return shouldDisable ? hasIt : !hasIt;
+            }
+          } catch {}
+          return false;
+        };
+
+        markerUpdated = await tryMarkerUpdate(callerClient);
+        if (!markerUpdated && adminClient) {
+          markerUpdated = await tryMarkerUpdate(adminClient);
+        }
+      }
+
+      const durableRemote = authBanned || rpcUpdated || profileUpdated || markerUpdated;
+      if (!durableRemote) {
+        return res.status(500).json({
+          success: false,
+          durableRemote: false,
+          authBanned,
+          rpcUpdated,
+          profileUpdated,
+          markerUpdated,
+          error: 'Could not persist account status in the database. Please confirm Super Admin database permissions and try again.'
+        });
+      }
+
+      // 5. Sync durable local SQLite store to match authoritative Supabase state
       const primaryKey = resolvedAuthId || cleanUserId || cleanEmail;
       if (shouldDisable) {
         db.prepare(`
@@ -1982,8 +2157,9 @@ async function startServer() {
         authBanned,
         rpcUpdated,
         profileUpdated,
+        markerUpdated,
         localUpdated: true,
-        durableRemote: authBanned || rpcUpdated || profileUpdated,
+        durableRemote: true,
         message: shouldDisable
           ? 'User account disabled. Login access has been revoked.'
           : 'User account re-enabled. Login access has been restored.'

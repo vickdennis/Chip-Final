@@ -1,8 +1,26 @@
 import { supabase } from '../supabaseClient';
 
 export const DISABLED_ACCOUNT_STORAGE_KEY = 'chipng_account_disabled_notice';
+export const DISABLED_PROFILE_MARKER = '__chipng_account_disabled__';
 export const DISABLED_ACCOUNT_DEFAULT_MSG =
   'Your account has been disabled by an administrator. Please contact support@chipng.com if you believe this is a mistake.';
+
+export function hasDisabledMarker(unlockedThemes: unknown): boolean {
+  return Array.isArray(unlockedThemes) && unlockedThemes.includes(DISABLED_PROFILE_MARKER);
+}
+
+export function withDisabledMarker(unlockedThemes: unknown): string[] {
+  const list = Array.isArray(unlockedThemes)
+    ? unlockedThemes.filter((t): t is string => typeof t === 'string' && t !== DISABLED_PROFILE_MARKER)
+    : [];
+  return [...list, DISABLED_PROFILE_MARKER];
+}
+
+export function withoutDisabledMarker(unlockedThemes: unknown): string[] {
+  return Array.isArray(unlockedThemes)
+    ? unlockedThemes.filter((t): t is string => typeof t === 'string' && t !== DISABLED_PROFILE_MARKER)
+    : [];
+}
 
 export interface AccountDisabledCheck {
   disabled: boolean;

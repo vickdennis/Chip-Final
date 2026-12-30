@@ -154,6 +154,25 @@ const SUPER_ADMIN_ALLOWLIST = new Set([
 
 const serverlessDisabledAccounts = new Map<string, { user_id: string | null; email: string | null; disabled: boolean; reason: string | null; updated_at: string }>();
 
+const DISABLED_PROFILE_MARKER = '__chipng_account_disabled__';
+
+function hasDisabledMarker(unlockedThemes: unknown): boolean {
+  return Array.isArray(unlockedThemes) && unlockedThemes.includes(DISABLED_PROFILE_MARKER);
+}
+
+function withDisabledMarker(unlockedThemes: unknown): string[] {
+  const list = Array.isArray(unlockedThemes)
+    ? unlockedThemes.filter((t): t is string => typeof t === 'string' && t !== DISABLED_PROFILE_MARKER)
+    : [];
+  return [...list, DISABLED_PROFILE_MARKER];
+}
+
+function withoutDisabledMarker(unlockedThemes: unknown): string[] {
+  return Array.isArray(unlockedThemes)
+    ? unlockedThemes.filter((t): t is string => typeof t === 'string' && t !== DISABLED_PROFILE_MARKER)
+    : [];
+}
+
 async function isAccountDisabledServerless(
   supabaseClient: any,
   userId?: string | null,
@@ -161,16 +180,33 @@ async function isAccountDisabledServerless(
 ): Promise<{ disabled: boolean; reason: string | null }> {
   const cleanId = userId ? String(userId).trim() : '';
   const cleanEmail = email ? String(email).trim().toLowerCase() : '';
+
+  let remoteChecked = false;
+  let remoteFoundRow = false;
+
+  // 1. Authoritative check: durable marker in profiles.unlocked_themes
   if (cleanId) {
-    const cached = serverlessDisabledAccounts.get(cleanId);
-    if (cached?.disabled) return { disabled: true, reason: cached.reason };
+    try {
+      const { data: markerProf, error: mErr } = await supabaseClient
+        .from('profiles')
+        .select('unlocked_themes')
+        .eq('id', cleanId)
+        .maybeSingle();
+      if (!mErr) {
+        remoteChecked = true;
+        if (markerProf) {
+          remoteFoundRow = true;
+          if (hasDisabledMarker(markerProf.unlocked_themes)) {
+            return { disabled: true, reason: null };
+          }
+        }
+      }
+    } catch {}
   }
-  if (cleanEmail) {
-    const cached = serverlessDisabledAccounts.get(cleanEmail);
-    if (cached?.disabled) return { disabled: true, reason: cached.reason };
-  }
-  try {
-    if (cleanId) {
+
+  // 2. Native profiles.is_disabled column check (separate try/catch so missing column 42703 never aborts marker check)
+  if (cleanId) {
+    try {
       const { data: prof, error: pErr } = await supabaseClient
         .from('profiles')
         .select('is_disabled, disabled_reason')
@@ -179,8 +215,25 @@ async function isAccountDisabledServerless(
       if (!pErr && prof?.is_disabled === true) {
         return { disabled: true, reason: prof.disabled_reason || null };
       }
-    }
-  } catch {}
+    } catch {}
+  }
+
+  // If Supabase confirmed the profile row exists and is NOT disabled, evict any stale RAM entry
+  if (remoteChecked && remoteFoundRow) {
+    if (cleanId) serverlessDisabledAccounts.delete(cleanId);
+    if (cleanEmail) serverlessDisabledAccounts.delete(cleanEmail);
+    return { disabled: false, reason: null };
+  }
+
+  // 3. Fallback to short-lived cache only if remote row could not be queried
+  if (cleanId) {
+    const cached = serverlessDisabledAccounts.get(cleanId);
+    if (cached?.disabled) return { disabled: true, reason: cached.reason };
+  }
+  if (cleanEmail) {
+    const cached = serverlessDisabledAccounts.get(cleanEmail);
+    if (cached?.disabled) return { disabled: true, reason: cached.reason };
+  }
   return { disabled: false, reason: null };
 }
 
@@ -1292,9 +1345,19 @@ app.post('/api/admin/profile/update-full', async (req: Request, res: Response) =
         bg_color: profile.bg_color || '#000000',
         text_color: profile.text_color || '#ffffff',
         use_gradient: !!profile.use_gradient,
-        enterprise_id: profile.enterprise_id || null,
-        unlocked_themes: profile.unlocked_themes || []
+        enterprise_id: profile.enterprise_id || null
       };
+
+      if (Array.isArray(profile.unlocked_themes)) {
+        const { data: existingProf } = await supabase
+          .from('profiles')
+          .select('unlocked_themes')
+          .eq('id', profile_id)
+          .maybeSingle();
+        cleanProfile.unlocked_themes = hasDisabledMarker(existingProf?.unlocked_themes)
+          ? withDisabledMarker(profile.unlocked_themes)
+          : withoutDisabledMarker(profile.unlocked_themes);
+      }
 
       if (typeof profile.is_whatsapp === 'boolean') {
         cleanProfile.is_whatsapp = profile.is_whatsapp;
@@ -1652,16 +1715,39 @@ app.get('/api/auth/account-status', async (req: Request, res: Response) => {
   }
 });
 
-app.get('/api/admin/disabled-users', requireAdminMiddleware, async (_req: Request, res: Response) => {
+app.get('/api/admin/disabled-users', requireAdminMiddleware, async (req: Request, res: Response) => {
   try {
     const disabledMap: Record<string, { disabled: boolean; reason: string | null; updated_at?: string | null }> = {};
-    for (const [key, val] of serverlessDisabledAccounts.entries()) {
-      if (val.disabled) {
-        disabledMap[key] = { disabled: true, reason: val.reason, updated_at: val.updated_at };
-      }
-    }
+    const remoteEnabledKeys = new Set<string>();
+    const supabase = getSupabase();
+    const callerClient = getSupabaseForRequest(req);
+
+    // 1. Authoritative check: durable marker stored in profiles.unlocked_themes
     try {
-      const supabase = getSupabase();
+      const { data: markerRows, error: markerErr } = await callerClient
+        .from('profiles')
+        .select('id, email, contact_email, unlocked_themes, updated_at');
+      if (!markerErr && Array.isArray(markerRows)) {
+        for (const row of markerRows) {
+          const idKey = row.id ? String(row.id) : '';
+          const emailKey = row.email ? String(row.email).toLowerCase().trim() : '';
+          const contactKey = row.contact_email ? String(row.contact_email).toLowerCase().trim() : '';
+          if (hasDisabledMarker(row.unlocked_themes)) {
+            const entry = { disabled: true, reason: null, updated_at: row.updated_at || null };
+            if (idKey) disabledMap[idKey] = entry;
+            if (emailKey) disabledMap[emailKey] = entry;
+            if (contactKey) disabledMap[contactKey] = entry;
+          } else {
+            if (idKey) { remoteEnabledKeys.add(idKey); serverlessDisabledAccounts.delete(idKey); }
+            if (emailKey) { remoteEnabledKeys.add(emailKey); serverlessDisabledAccounts.delete(emailKey); }
+            if (contactKey) { remoteEnabledKeys.add(contactKey); serverlessDisabledAccounts.delete(contactKey); }
+          }
+        }
+      }
+    } catch {}
+
+    // 2. Native profiles.is_disabled column (separate try/catch so missing column 42703 never aborts marker query)
+    try {
       const { data: spRows, error: spErr } = await supabase
         .from('profiles')
         .select('id, email, contact_email, is_disabled, disabled_reason, updated_at')
@@ -1669,12 +1755,22 @@ app.get('/api/admin/disabled-users', requireAdminMiddleware, async (_req: Reques
       if (!spErr && Array.isArray(spRows)) {
         for (const row of spRows) {
           const entry = { disabled: true, reason: row.disabled_reason || null, updated_at: row.updated_at || null };
-          if (row.id) disabledMap[String(row.id)] = entry;
-          if (row.email) disabledMap[String(row.email).toLowerCase().trim()] = entry;
-          if (row.contact_email) disabledMap[String(row.contact_email).toLowerCase().trim()] = entry;
+          const idKey = row.id ? String(row.id) : '';
+          const emailKey = row.email ? String(row.email).toLowerCase().trim() : '';
+          const contactKey = row.contact_email ? String(row.contact_email).toLowerCase().trim() : '';
+          if (idKey) { disabledMap[idKey] = entry; remoteEnabledKeys.delete(idKey); }
+          if (emailKey) { disabledMap[emailKey] = entry; remoteEnabledKeys.delete(emailKey); }
+          if (contactKey) { disabledMap[contactKey] = entry; remoteEnabledKeys.delete(contactKey); }
         }
       }
     } catch {}
+
+    // 3. Merge in-memory hints only for keys not explicitly enabled in Supabase
+    for (const [key, val] of serverlessDisabledAccounts.entries()) {
+      if (val.disabled && !remoteEnabledKeys.has(key)) {
+        disabledMap[key] = { disabled: true, reason: val.reason, updated_at: val.updated_at };
+      }
+    }
 
     return res.json({ success: true, disabledUsers: disabledMap });
   } catch (err: any) {
@@ -1705,31 +1801,54 @@ app.post('/api/admin/toggle-user-status', requireAdminMiddleware, async (req: Re
     const supabase = getSupabase();
     const callerClient = getSupabaseForRequest(req);
 
-    if (cleanUserId && !cleanEmail) {
-      const { data: prof } = await supabase
+    let targetProfile: { id: string; email?: string | null; contact_email?: string | null; unlocked_themes?: unknown } | null = null;
+    if (cleanUserId) {
+      const { data: prof } = await callerClient
         .from('profiles')
-        .select('email, contact_email')
+        .select('id, email, contact_email, unlocked_themes')
         .eq('id', cleanUserId)
         .maybeSingle();
-      if (prof) {
-        cleanEmail = String(prof.email || prof.contact_email || '').trim().toLowerCase();
+      if (prof) targetProfile = prof;
+    }
+    if (!targetProfile && cleanEmail) {
+      const { data: profByEmail } = await callerClient
+        .from('profiles')
+        .select('id, email, contact_email, unlocked_themes')
+        .ilike('email', cleanEmail)
+        .limit(1)
+        .maybeSingle();
+      if (profByEmail) {
+        targetProfile = profByEmail;
+      } else {
+        const { data: profByContact } = await callerClient
+          .from('profiles')
+          .select('id, email, contact_email, unlocked_themes')
+          .ilike('contact_email', cleanEmail)
+          .limit(1)
+          .maybeSingle();
+        if (profByContact) targetProfile = profByContact;
       }
+    }
+    if (targetProfile && !cleanEmail) {
+      cleanEmail = String(targetProfile.email || targetProfile.contact_email || '').trim().toLowerCase();
     }
 
     let authBanned = false;
-    let resolvedAuthId = cleanUserId;
+    let resolvedAuthId = targetProfile?.id || cleanUserId;
     let rpcUpdated = false;
     let profileUpdated = false;
+    let markerUpdated = false;
+    let adminClient: any = null;
 
     const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '').trim();
     if (serviceRoleKey) {
       try {
-        const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+        adminClient = createClient(supabaseUrl, serviceRoleKey, {
           auth: { persistSession: false, autoRefreshToken: false }
         });
         const banDuration = shouldDisable ? '876000h' : 'none';
-        if (cleanUserId) {
-          const { data: admData, error: admErr } = await adminClient.auth.admin.updateUserById(cleanUserId, {
+        if (resolvedAuthId) {
+          const { data: admData, error: admErr } = await adminClient.auth.admin.updateUserById(resolvedAuthId, {
             ban_duration: banDuration
           });
           if (!admErr) {
@@ -1775,7 +1894,7 @@ app.post('/api/admin/toggle-user-status', requireAdminMiddleware, async (req: Re
 
     if (!profileUpdated && (resolvedAuthId || cleanUserId)) {
       try {
-        const { error: pErr } = await callerClient
+        const { data: pData, error: pErr } = await (adminClient || callerClient)
           .from('profiles')
           .update({
             is_disabled: shouldDisable,
@@ -1783,9 +1902,54 @@ app.post('/api/admin/toggle-user-status', requireAdminMiddleware, async (req: Re
             disabled_reason: shouldDisable ? cleanReason : null,
             updated_at: new Date().toISOString()
           })
-          .eq('id', resolvedAuthId || cleanUserId);
-        if (!pErr) profileUpdated = true;
+          .eq('id', resolvedAuthId || cleanUserId)
+          .select('id');
+        if (!pErr && Array.isArray(pData) && pData.length > 0) profileUpdated = true;
       } catch {}
+    }
+
+    // Authoritative durable marker in profiles.unlocked_themes (works across Vercel cold starts without migration)
+    const markerTargetId = targetProfile?.id || resolvedAuthId || cleanUserId;
+    if (markerTargetId) {
+      const nextUnlocked = shouldDisable
+        ? withDisabledMarker(targetProfile?.unlocked_themes)
+        : withoutDisabledMarker(targetProfile?.unlocked_themes);
+      const nowIso = new Date().toISOString();
+      const tryMarkerUpdate = async (client: any): Promise<boolean> => {
+        try {
+          const { data: mData, error: mErr } = await client
+            .from('profiles')
+            .update({
+              unlocked_themes: nextUnlocked,
+              updated_at: nowIso
+            })
+            .eq('id', markerTargetId)
+            .select('id, unlocked_themes');
+          if (!mErr && Array.isArray(mData) && mData.length > 0) {
+            const hasIt = hasDisabledMarker(mData[0]?.unlocked_themes);
+            return shouldDisable ? hasIt : !hasIt;
+          }
+        } catch {}
+        return false;
+      };
+
+      markerUpdated = await tryMarkerUpdate(callerClient);
+      if (!markerUpdated && adminClient) {
+        markerUpdated = await tryMarkerUpdate(adminClient);
+      }
+    }
+
+    const durableRemote = authBanned || rpcUpdated || profileUpdated || markerUpdated;
+    if (!durableRemote) {
+      return res.status(500).json({
+        success: false,
+        durableRemote: false,
+        authBanned,
+        rpcUpdated,
+        profileUpdated,
+        markerUpdated,
+        error: 'Could not persist account status in the database. Please confirm Super Admin database permissions and try again.'
+      });
     }
 
     const nowIso = new Date().toISOString();
@@ -1807,7 +1971,8 @@ app.post('/api/admin/toggle-user-status', requireAdminMiddleware, async (req: Re
       authBanned,
       rpcUpdated,
       profileUpdated,
-      durableRemote: authBanned || rpcUpdated || profileUpdated,
+      markerUpdated,
+      durableRemote: true,
       message: shouldDisable
         ? 'User account disabled. Login access has been revoked.'
         : 'User account re-enabled. Login access has been restored.'
