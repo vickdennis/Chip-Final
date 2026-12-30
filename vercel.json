@@ -183,7 +183,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": "(?i).*(bot|crawler|spider|whatsapp|facebookexternalhit|facebot|twitterbot|slackbot|telegrambot|linkedinbot|discordbot|applebot|googlebot|google-inspectiontool|google-extended|bingbot|baiduspider|yandexbot|skypeuripreview|pinterest|preview|flipboard|tumblr|bitly|vkshare|meta-externalagent|gptbot|oai-searchbot|chatgpt|openai|perplexity|claudebot|claude-web|anthropic|gemini|cohere|duckassist).*"
+          "value": "(?i).*(bot|crawler|spider|whatsapp|facebookexternalhit|facebot|twitterbot|xbot|slackbot|telegrambot|linkedinbot|discordbot|applebot|imessage|signal|snapchat|redditbot|embedly|quora|outbrain|w3c_validator|mastodon|bluesky|cardyb|googlebot|google-inspectiontool|google-extended|bingbot|baiduspider|yandexbot|skypeuripreview|pinterest|preview|flipboard|tumblr|bitly|vkshare|meta-externalagent|gptbot|oai-searchbot|chatgpt|openai|perplexity|claudebot|claude-web|anthropic|gemini|cohere|duckassist).*"
         }
       ],
       "destination": "/api?ssrPath=/"
@@ -194,7 +194,7 @@
         {
           "type": "header",
           "key": "user-agent",
-          "value": "(?i).*(bot|crawler|spider|whatsapp|facebookexternalhit|facebot|twitterbot|slackbot|telegrambot|linkedinbot|discordbot|applebot|googlebot|google-inspectiontool|google-extended|bingbot|baiduspider|yandexbot|skypeuripreview|pinterest|preview|flipboard|tumblr|bitly|vkshare|meta-externalagent|gptbot|oai-searchbot|chatgpt|openai|perplexity|claudebot|claude-web|anthropic|gemini|cohere|duckassist).*"
+          "value": "(?i).*(bot|crawler|spider|whatsapp|facebookexternalhit|facebot|twitterbot|xbot|slackbot|telegrambot|linkedinbot|discordbot|applebot|imessage|signal|snapchat|redditbot|embedly|quora|outbrain|w3c_validator|mastodon|bluesky|cardyb|googlebot|google-inspectiontool|google-extended|bingbot|baiduspider|yandexbot|skypeuripreview|pinterest|preview|flipboard|tumblr|bitly|vkshare|meta-externalagent|gptbot|oai-searchbot|chatgpt|openai|perplexity|claudebot|claude-web|anthropic|gemini|cohere|duckassist).*"
         }
       ],
       "destination": "/api?ssrPath=$1"

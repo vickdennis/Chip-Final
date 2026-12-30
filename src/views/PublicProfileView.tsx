@@ -517,11 +517,31 @@ export default function PublicProfileView({ onNavigate, username, autoDownloadVC
   const ogDesc = profile?.headline 
     ? `${profile.headline}. Connect with ${profile.full_name || profile.username} with one tap on CHIP NG.`
     : 'View verified contactless smart card profile, vCard, social links, and portfolio on CHIP NG.';
-  const rawCover = profile?.cover_image_url || profile?.avatar_url || profile?.photo_url || profile?.avatar;
+  const rawCover = profile?.cover_image_url || profile?.avatar_url || profile?.photo_url || profile?.avatar || profile?.image || profile?.profile_image || profile?.card_image_url;
   const cleanHandle = (profile?.username || '').replace(/^@+/, '');
+  const updatedMs = profile?.updated_at ? new Date(profile.updated_at).getTime() : NaN;
+  const cacheBust = Number.isFinite(updatedMs) && updatedMs > 0 ? `?v=${updatedMs}` : '';
   const ogImageUrl = rawCover 
-    ? (cleanHandle ? `https://www.chipng.com/api/cover/${encodeURIComponent(cleanHandle)}` : (typeof rawCover === 'string' && rawCover.startsWith('http') ? rawCover : 'https://www.chipng.com/chipng_3d_logo.jpg'))
+    ? (cleanHandle
+        ? `https://www.chipng.com/api/cover/${encodeURIComponent(cleanHandle)}${cacheBust}`
+        : (typeof rawCover === 'string' && rawCover.startsWith('http') ? rawCover : 'https://www.chipng.com/chipng_3d_logo.jpg'))
     : 'https://www.chipng.com/chipng_3d_logo.jpg';
+  let ogImageType: string | undefined;
+  if (typeof rawCover === 'string') {
+    const dataMatch = rawCover.match(/^data:(image\/[a-zA-Z0-9.+-]+);/i);
+    if (dataMatch) {
+      const mime = dataMatch[1].toLowerCase();
+      ogImageType = mime === 'image/jpg' ? 'image/jpeg' : mime;
+    } else {
+      const cleanPath = rawCover.split('?')[0].split('#')[0].toLowerCase();
+      if (cleanPath.endsWith('.png')) ogImageType = 'image/png';
+      else if (cleanPath.endsWith('.webp')) ogImageType = 'image/webp';
+      else if (cleanPath.endsWith('.gif')) ogImageType = 'image/gif';
+      else if (cleanPath.endsWith('.jpg') || cleanPath.endsWith('.jpeg')) ogImageType = 'image/jpeg';
+    }
+  } else if (!rawCover) {
+    ogImageType = 'image/jpeg';
+  }
   const canonicalUrl = cleanHandle 
     ? `https://www.chipng.com/@${cleanHandle}` 
     : (typeof window !== 'undefined' ? window.location.href : 'https://www.chipng.com');
@@ -541,9 +561,9 @@ export default function PublicProfileView({ onNavigate, username, autoDownloadVC
         <meta property="og:description" content={ogDesc} />
         <meta property="og:image" content={ogImageUrl} />
         <meta property="og:image:secure_url" content={ogImageUrl} />
-        <meta property="og:image:type" content="image/jpeg" />
-        <meta property="og:image:width" content="1200" />
-        <meta property="og:image:height" content="630" />
+        {ogImageType && <meta property="og:image:type" content={ogImageType} />}
+        {!rawCover && <meta property="og:image:width" content="1200" />}
+        {!rawCover && <meta property="og:image:height" content="630" />}
         <meta property="og:image:alt" content={`${profile?.full_name || profile?.username || 'User'} Cover Image`} />
         
         {/* Twitter Card */}

@@ -120,7 +120,8 @@ export async function renderUserProfileSsr(
   description: string;
   canonical: string;
   image: string;
-  secondaryImage?: string;
+  imageType?: string;
+  skipImageDimensions?: boolean;
   schemaJsonLd: string;
   preRenderedHtml: string;
 } | null> {
@@ -232,7 +233,8 @@ export async function renderUserProfileSsr(
             avatar_url: sub.avatar_url || sub.logo_url,
             contact_email: sub.email,
             phone_number: sub.phone_number,
-            address: sub.address || 'Lagos, Nigeria'
+            address: sub.address || 'Lagos, Nigeria',
+            updated_at: sub.updated_at || sub.created_at
           };
         }
       } catch (_subErr) {}
@@ -266,21 +268,30 @@ export async function renderUserProfileSsr(
       profile.profile_image ||
       profile.card_image_url;
 
+    const versionMs = profile.updated_at ? new Date(profile.updated_at).getTime() : NaN;
+    const cacheBust = Number.isFinite(versionMs) && versionMs > 0 ? `?v=${versionMs}` : '';
+
     // Proxied cover image guaranteeing bypass of Supabase x-robots-tag: none header for WhatsApp / Twitter / Facebook / iMessage / LinkedIn
     const coverImageUrl = rawCoverUrl
-      ? `https://www.chipng.com/api/cover/${encodeURIComponent(displayHandle)}`
+      ? `https://www.chipng.com/api/cover/${encodeURIComponent(displayHandle)}${cacheBust}`
       : 'https://www.chipng.com/chipng_3d_logo.jpg';
 
-    let avatarUrl = 'https://www.chipng.com/chipng_exact_tile.png';
-    if (rawCoverUrl && typeof rawCoverUrl === 'string') {
-      if (rawCoverUrl.startsWith('http')) {
-        avatarUrl = rawCoverUrl;
-      } else if (rawCoverUrl.startsWith('/')) {
-        avatarUrl = `https://www.chipng.com${rawCoverUrl}`;
+    let coverImageType: string | undefined;
+    if (typeof rawCoverUrl === 'string') {
+      const dataMatch = rawCoverUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);/i);
+      if (dataMatch) {
+        const mime = dataMatch[1].toLowerCase();
+        coverImageType = mime === 'image/jpg' ? 'image/jpeg' : mime;
       } else {
-        avatarUrl = `https://oxrzkdzcagvmgfuthyjd.supabase.co/storage/v1/object/public/covers/${rawCoverUrl}`;
+        const cleanPath = rawCoverUrl.split('?')[0].split('#')[0].toLowerCase();
+        if (cleanPath.endsWith('.png')) coverImageType = 'image/png';
+        else if (cleanPath.endsWith('.webp')) coverImageType = 'image/webp';
+        else if (cleanPath.endsWith('.gif')) coverImageType = 'image/gif';
+        else if (cleanPath.endsWith('.jpg') || cleanPath.endsWith('.jpeg')) coverImageType = 'image/jpeg';
       }
     }
+
+    const avatarUrl = coverImageUrl;
 
     const profileUrl = `https://www.chipng.com/@${displayHandle}`;
     const vCardUrl = `https://www.chipng.com/${displayHandle}/vcard`;
@@ -434,7 +445,8 @@ export async function renderUserProfileSsr(
       description,
       canonical: profileUrl,
       image: coverImageUrl,
-      secondaryImage: rawCoverUrl && rawCoverUrl.startsWith('http') ? rawCoverUrl : undefined,
+      imageType: coverImageType,
+      skipImageDimensions: Boolean(rawCoverUrl),
       schemaJsonLd: JSON.stringify(schema),
       preRenderedHtml
     };
@@ -706,6 +718,8 @@ export function injectSeoMetadata(
     canonical: string;
     ogType?: string;
     image?: string;
+    imageType?: string;
+    skipImageDimensions?: boolean;
     secondaryImage?: string;
     robots?: string;
     schemaJsonLd?: string;
@@ -763,13 +777,16 @@ export function injectSeoMetadata(
     output = output.replace(/<meta\s+(name|property)=["']twitter:card["'][^>]*\/?>/gi, '');
 
     const altText = escapeHtml(meta.title || 'CHIP NG Cover Image');
+    const resolvedType = meta.imageType || (!meta.skipImageDimensions ? 'image/jpeg' : undefined);
     const imageBlock = [
       `  <meta property="og:site_name" content="CHIP NG" />`,
       `  <meta property="og:image" content="${meta.image}" />`,
       `  <meta property="og:image:secure_url" content="${meta.image}" />`,
-      `  <meta property="og:image:type" content="image/jpeg" />`,
-      `  <meta property="og:image:width" content="1200" />`,
-      `  <meta property="og:image:height" content="630" />`,
+      ...(resolvedType ? [`  <meta property="og:image:type" content="${resolvedType}" />`] : []),
+      ...(!meta.skipImageDimensions ? [
+        `  <meta property="og:image:width" content="1200" />`,
+        `  <meta property="og:image:height" content="630" />`
+      ] : []),
       `  <meta property="og:image:alt" content="${altText}" />`,
       ...(meta.secondaryImage && meta.secondaryImage !== meta.image ? [
         `  <meta property="og:image" content="${meta.secondaryImage}" />`,
@@ -1526,7 +1543,8 @@ export async function applyUniversalSsr(
           canonical: profileSsr.canonical,
           ogType: 'profile',
           image: profileSsr.image,
-          secondaryImage: profileSsr.secondaryImage,
+          imageType: profileSsr.imageType,
+          skipImageDimensions: profileSsr.skipImageDimensions,
           schemaJsonLd: profileSsr.schemaJsonLd,
           preRenderedHtml: profileSsr.preRenderedHtml
         });
