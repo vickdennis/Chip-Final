@@ -5,6 +5,7 @@ import { ArrowRight, Check, Sparkles, Moon, Sun, ArrowLeft, Loader2, ExternalLin
 import BrandLogo from '../components/BrandLogo';
 import { toast } from '../components/Toast';
 import { extractAuthErrorMessage, getInAppBrowserName } from '../utils/authError';
+import { checkCurrentAccountDisabled, DISABLED_ACCOUNT_STORAGE_KEY, DISABLED_ACCOUNT_DEFAULT_MSG } from '../utils/accountStatus';
 import { SeoHead } from '../components/seo/SeoHead';
 
 interface LoginViewProps {
@@ -55,6 +56,14 @@ export default function LoginView({ onNavigate, isDarkMode, toggleDarkMode }: Lo
         const decoded = decodeURIComponent(errDesc.replace(/\+/g, ' '));
         setErrorMsg(extractAuthErrorMessage(decoded, 'oauth'));
         window.history.replaceState({}, '', window.location.pathname);
+      } else {
+        try {
+          const disabledNotice = window.sessionStorage.getItem(DISABLED_ACCOUNT_STORAGE_KEY);
+          if (disabledNotice) {
+            setErrorMsg(disabledNotice);
+            window.sessionStorage.removeItem(DISABLED_ACCOUNT_STORAGE_KEY);
+          }
+        } catch (_e) {}
       }
     } catch (e) {
       // Ignore URL parsing errors
@@ -161,11 +170,21 @@ export default function LoginView({ onNavigate, isDarkMode, toggleDarkMode }: Lo
           toast.success('Account created successfully!');
         }
       } else {
-        const { error } = await supabase.auth.signInWithPassword({
+        const { data: signInData, error } = await supabase.auth.signInWithPassword({
           email: email.trim(),
           password,
         });
         if (error) throw error;
+
+        const statusCheck = await checkCurrentAccountDisabled(signInData?.session?.access_token);
+        if (statusCheck.disabled) {
+          await supabase.auth.signOut().catch(() => {});
+          const msg = statusCheck.reason
+            ? `Your account has been disabled by an administrator (${statusCheck.reason}). Please contact support@chipng.com if you believe this is a mistake.`
+            : DISABLED_ACCOUNT_DEFAULT_MSG;
+          throw new Error(msg);
+        }
+
         onNavigate('user-dashboard');
       }
     } catch (err: any) {

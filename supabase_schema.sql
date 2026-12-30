@@ -1353,3 +1353,108 @@ GRANT INSERT ON TABLE public.card_funnel_leads TO anon;
 
 NOTIFY pgrst, 'reload schema';
 
+-- =====================================================================
+-- 9. ACCOUNT DISABLE / ENABLE CONTROLS (Super Admin Login Access Block)
+-- =====================================================================
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS is_disabled BOOLEAN DEFAULT false,
+  ADD COLUMN IF NOT EXISTS disabled_at TIMESTAMP WITH TIME ZONE,
+  ADD COLUMN IF NOT EXISTS disabled_reason TEXT;
+
+CREATE INDEX IF NOT EXISTS idx_profiles_is_disabled ON public.profiles(is_disabled);
+
+CREATE OR REPLACE FUNCTION public.admin_set_user_disabled(
+  target_user_id UUID,
+  should_disable BOOLEAN,
+  disable_reason TEXT DEFAULT NULL
+)
+RETURNS JSONB
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  caller_id UUID := auth.uid();
+  caller_email TEXT := lower(coalesce(auth.jwt() ->> 'email', ''));
+  caller_is_admin BOOLEAN := false;
+  resolved_auth_id UUID;
+  target_email TEXT;
+BEGIN
+  -- 1. Verify caller is Super Admin (or service_role)
+  IF auth.role() <> 'service_role' THEN
+    SELECT coalesce(p.is_admin, false) INTO caller_is_admin
+    FROM public.profiles AS p
+    WHERE p.id = caller_id;
+
+    IF NOT caller_is_admin AND NOT (caller_email = ANY(ARRAY[
+      'vickthor.dennis@gmail.com',
+      'victhtor.dennis@gmail.com',
+      'victor.dennis@gmail.com',
+      'vickthorden@gmail.com',
+      'support@chipng.com'
+    ])) THEN
+      RAISE EXCEPTION 'Super Admin privileges required.';
+    END IF;
+  END IF;
+
+  -- 2. Resolve target auth user
+  SELECT id, email INTO resolved_auth_id, target_email
+  FROM auth.users
+  WHERE id = target_user_id
+  LIMIT 1;
+
+  IF resolved_auth_id IS NULL THEN
+    SELECT lower(coalesce(NULLIF(trim(email), ''), NULLIF(trim(contact_email), '')))
+    INTO target_email
+    FROM public.profiles
+    WHERE id = target_user_id
+    LIMIT 1;
+
+    IF target_email IS NOT NULL THEN
+      SELECT id, email INTO resolved_auth_id, target_email
+      FROM auth.users
+      WHERE lower(email) = target_email
+      LIMIT 1;
+    END IF;
+  END IF;
+
+  -- 3. Prevent self-disable lockout
+  IF should_disable AND caller_id IS NOT NULL AND (caller_id = target_user_id OR caller_id = resolved_auth_id) THEN
+    RAISE EXCEPTION 'You cannot disable your own Super Admin account.';
+  END IF;
+
+  -- 4. Apply or clear ban directly on auth.users and revoke active sessions
+  IF resolved_auth_id IS NOT NULL THEN
+    UPDATE auth.users
+    SET banned_until = CASE WHEN should_disable THEN now() + interval '100 years' ELSE NULL END,
+        updated_at = now()
+    WHERE id = resolved_auth_id;
+
+    IF should_disable THEN
+      DELETE FROM auth.sessions WHERE user_id = resolved_auth_id;
+    END IF;
+  END IF;
+
+  -- 5. Sync disabled state onto public.profiles
+  UPDATE public.profiles
+  SET is_disabled = should_disable,
+      disabled_at = CASE WHEN should_disable THEN now() ELSE NULL END,
+      disabled_reason = CASE WHEN should_disable THEN NULLIF(trim(coalesce(disable_reason, '')), '') ELSE NULL END,
+      updated_at = now()
+  WHERE id = target_user_id OR (resolved_auth_id IS NOT NULL AND id = resolved_auth_id);
+
+  RETURN jsonb_build_object(
+    'success', true,
+    'disabled', should_disable,
+    'user_id', coalesce(resolved_auth_id, target_user_id),
+    'email', lower(trim(coalesce(target_email, '')))
+  );
+END;
+$$;
+
+REVOKE EXECUTE ON FUNCTION public.admin_set_user_disabled(UUID, BOOLEAN, TEXT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.admin_set_user_disabled(UUID, BOOLEAN, TEXT) TO authenticated, service_role;
+
+NOTIFY pgrst, 'reload schema';
+
+

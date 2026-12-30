@@ -23,6 +23,7 @@ import IntroVideoManager from '../components/IntroVideoManager';
 import { useCurrency } from '../context/CurrencyContext';
 import { formatCurrencyAmount, getInternationalShippingNgn } from '../utils/currency';
 import { WORLD_COUNTRIES } from '../utils/countryData';
+import { checkCurrentAccountDisabled, saveDisabledAccountNotice } from '../utils/accountStatus';
 import { CurrencySelector } from '../components/CurrencySelector';
 import { SeoHead } from '../components/seo/SeoHead';
 import { trackFacebookPurchase } from '../utils/conversionAnalytics';
@@ -1043,6 +1044,15 @@ export default function UserDashboard({ onNavigate, isDarkMode, toggleDarkMode }
       }
 
       let { data: profileData } = await supabase.from('profiles').select('*').eq('id', user.id).maybeSingle();
+      const disabledCheck = profileData?.is_disabled === true
+        ? { disabled: true, reason: profileData.disabled_reason || null }
+        : await checkCurrentAccountDisabled();
+      if (disabledCheck.disabled) {
+        saveDisabledAccountNotice(disabledCheck.reason);
+        await supabase.auth.signOut().catch(() => {});
+        if (onNavigate) onNavigate('login');
+        return;
+      }
       const { data: linksData } = await supabase.from('links').select('*').eq('profile_id', user.id).order('position');
       const { data: socialData } = await supabase.from('social_links').select('*').eq('profile_id', user.id);
       const { data: productsData } = await supabase.from('products').select('*').eq('profile_id', user.id).order('created_at', { ascending: false });

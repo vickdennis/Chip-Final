@@ -64,6 +64,20 @@ try { db.exec("CREATE INDEX IF NOT EXISTS idx_admin_cred_email ON admin_user_cre
 try { db.exec("CREATE INDEX IF NOT EXISTS idx_admin_cred_user_id ON admin_user_credentials(user_id)"); } catch(e) {}
 
 db.exec(`
+  CREATE TABLE IF NOT EXISTS disabled_accounts (
+    account_key TEXT PRIMARY KEY,
+    user_id TEXT,
+    email TEXT,
+    disabled INTEGER NOT NULL DEFAULT 1,
+    reason TEXT,
+    disabled_by TEXT,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  )
+`);
+try { db.exec("CREATE INDEX IF NOT EXISTS idx_disabled_accounts_user_id ON disabled_accounts(user_id)"); } catch(e) {}
+try { db.exec("CREATE INDEX IF NOT EXISTS idx_disabled_accounts_email ON disabled_accounts(email)"); } catch(e) {}
+
+db.exec(`
   CREATE TABLE IF NOT EXISTS products (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
@@ -713,7 +727,49 @@ const SUPER_ADMIN_ALLOWLIST = new Set([
   'support@chipng.com',
 ]);
 
-async function verifyAdminRequest(req: any): Promise<{ authorized: boolean; status: number; error: string; userId?: string }> {
+async function isAccountDisabledLocalOrRemote(
+  supabaseClient: any,
+  userId?: string | null,
+  email?: string | null
+): Promise<{ disabled: boolean; reason: string | null }> {
+  const cleanId = userId ? String(userId).trim() : '';
+  const cleanEmail = email ? String(email).trim().toLowerCase() : '';
+  try {
+    if (cleanId) {
+      const row = db.prepare(
+        'SELECT disabled, reason FROM disabled_accounts WHERE (user_id = ? OR account_key = ?) AND disabled = 1 LIMIT 1'
+      ).get(cleanId, cleanId) as { disabled: number; reason: string | null } | undefined;
+      if (row?.disabled === 1) {
+        return { disabled: true, reason: row.reason || null };
+      }
+    }
+    if (cleanEmail) {
+      const row = db.prepare(
+        'SELECT disabled, reason FROM disabled_accounts WHERE (lower(email) = ? OR lower(account_key) = ?) AND disabled = 1 LIMIT 1'
+      ).get(cleanEmail, cleanEmail) as { disabled: number; reason: string | null } | undefined;
+      if (row?.disabled === 1) {
+        return { disabled: true, reason: row.reason || null };
+      }
+    }
+  } catch {}
+
+  try {
+    if (cleanId) {
+      const { data: prof, error: pErr } = await supabaseClient
+        .from('profiles')
+        .select('is_disabled, disabled_reason')
+        .eq('id', cleanId)
+        .maybeSingle();
+      if (!pErr && prof?.is_disabled === true) {
+        return { disabled: true, reason: prof.disabled_reason || null };
+      }
+    }
+  } catch {}
+
+  return { disabled: false, reason: null };
+}
+
+async function verifyAdminRequest(req: any): Promise<{ authorized: boolean; status: number; error: string; userId?: string; email?: string }> {
   const authHeader = req.headers?.authorization;
   if (!authHeader || typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
     return { authorized: false, status: 401, error: 'Authentication required (missing Bearer token).' };
@@ -729,8 +785,12 @@ async function verifyAdminRequest(req: any): Promise<{ authorized: boolean; stat
       return { authorized: false, status: 401, error: 'Invalid or expired authentication token.' };
     }
     const emailLower = (user.email || '').toLowerCase().trim();
+    const disabledCheck = await isAccountDisabledLocalOrRemote(supabase, user.id, emailLower);
+    if (disabledCheck.disabled) {
+      return { authorized: false, status: 403, error: 'This account has been disabled by an administrator.' };
+    }
     if (SUPER_ADMIN_ALLOWLIST.has(emailLower)) {
-      return { authorized: true, status: 200, error: '', userId: user.id };
+      return { authorized: true, status: 200, error: '', userId: user.id, email: emailLower };
     }
     const { data: profile } = await supabase
       .from('profiles')
@@ -738,7 +798,7 @@ async function verifyAdminRequest(req: any): Promise<{ authorized: boolean; stat
       .eq('id', user.id)
       .maybeSingle();
     if (profile?.is_admin) {
-      return { authorized: true, status: 200, error: '', userId: user.id };
+      return { authorized: true, status: 200, error: '', userId: user.id, email: emailLower };
     }
     return { authorized: false, status: 403, error: 'Super Admin privileges required.' };
   } catch (err: any) {
@@ -752,6 +812,7 @@ async function requireAdminMiddleware(req: any, res: any, next: any) {
     return res.status(check.status).json({ success: false, error: check.error });
   }
   req.adminUserId = check.userId;
+  req.adminUserEmail = check.email;
   next();
 }
 
@@ -1713,6 +1774,223 @@ async function startServer() {
     } catch (err: any) {
       console.error('[Admin Set Password Error]', err);
       return res.status(500).json({ success: false, error: err.message || 'Failed to update user password' });
+    }
+  });
+
+  // Self-check endpoint for authenticated users (blocks disabled accounts from login/session access without exposing enumeration)
+  app.get('/api/auth/account-status', async (req, res) => {
+    try {
+      const authHeader = req.headers?.authorization;
+      if (!authHeader || typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
+        return res.status(401).json({ disabled: false, error: 'Missing Bearer token.' });
+      }
+      const token = authHeader.replace(/^Bearer\s+/i, '').trim();
+      if (!token) {
+        return res.status(401).json({ disabled: false, error: 'Empty Bearer token.' });
+      }
+      const supabase = getSupabase();
+      const { data: { user }, error } = await supabase.auth.getUser(token);
+      if (error || !user) {
+        const msg = String(error?.message || '').toLowerCase();
+        if (msg.includes('banned') || msg.includes('disabled')) {
+          return res.json({ disabled: true, reason: null });
+        }
+        return res.status(401).json({ disabled: false, error: 'Invalid or expired token.' });
+      }
+      const bannedUntil = (user as any).banned_until ? new Date((user as any).banned_until).getTime() : 0;
+      if (bannedUntil && bannedUntil > Date.now()) {
+        return res.json({ disabled: true, reason: null });
+      }
+      const status = await isAccountDisabledLocalOrRemote(supabase, user.id, user.email || '');
+      return res.json({ disabled: status.disabled, reason: status.reason });
+    } catch {
+      return res.status(500).json({ disabled: false });
+    }
+  });
+
+  app.get('/api/admin/disabled-users', async (_req, res) => {
+    try {
+      const disabledMap: Record<string, { disabled: boolean; reason: string | null; updated_at?: string | null }> = {};
+      try {
+        const rows = db.prepare('SELECT account_key, user_id, email, disabled, reason, updated_at FROM disabled_accounts WHERE disabled = 1').all() as any[];
+        for (const r of rows) {
+          const entry = { disabled: true, reason: r.reason || null, updated_at: r.updated_at || null };
+          if (r.user_id) disabledMap[String(r.user_id)] = entry;
+          if (r.email) disabledMap[String(r.email).toLowerCase().trim()] = entry;
+          if (r.account_key) disabledMap[String(r.account_key).toLowerCase().trim()] = entry;
+        }
+      } catch {}
+
+      try {
+        const supabase = getSupabase();
+        const { data: spRows, error: spErr } = await supabase
+          .from('profiles')
+          .select('id, email, contact_email, is_disabled, disabled_reason, updated_at')
+          .eq('is_disabled', true);
+        if (!spErr && Array.isArray(spRows)) {
+          for (const row of spRows) {
+            const entry = { disabled: true, reason: row.disabled_reason || null, updated_at: row.updated_at || null };
+            if (row.id) disabledMap[String(row.id)] = entry;
+            if (row.email) disabledMap[String(row.email).toLowerCase().trim()] = entry;
+            if (row.contact_email) disabledMap[String(row.contact_email).toLowerCase().trim()] = entry;
+          }
+        }
+      } catch {}
+
+      return res.json({ success: true, disabledUsers: disabledMap });
+    } catch (err: any) {
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to load disabled users.' });
+    }
+  });
+
+  app.post('/api/admin/toggle-user-status', async (req: any, res) => {
+    try {
+      const { user_id, email, disabled, reason } = req.body || {};
+      const cleanUserId = user_id ? String(user_id).trim() : '';
+      let cleanEmail = email ? String(email).trim().toLowerCase() : '';
+      const shouldDisable = Boolean(disabled);
+      const cleanReason = typeof reason === 'string' && reason.trim() ? reason.trim().slice(0, 240) : null;
+
+      if (!cleanUserId && !cleanEmail) {
+        return res.status(400).json({ success: false, error: 'User ID or email is required.' });
+      }
+      if (shouldDisable && (
+        (cleanUserId && req.adminUserId && cleanUserId === req.adminUserId) ||
+        (cleanEmail && req.adminUserEmail && cleanEmail === req.adminUserEmail)
+      )) {
+        return res.status(400).json({ success: false, error: 'You cannot disable your own Super Admin account.' });
+      }
+
+      const supabase = getSupabase();
+      const callerClient = getSupabaseForRequest(req);
+
+      if (cleanUserId && !cleanEmail) {
+        const { data: prof } = await supabase
+          .from('profiles')
+          .select('email, contact_email')
+          .eq('id', cleanUserId)
+          .maybeSingle();
+        if (prof) {
+          cleanEmail = String(prof.email || prof.contact_email || '').trim().toLowerCase();
+        }
+      }
+
+      let authBanned = false;
+      let resolvedAuthId = cleanUserId;
+      let rpcUpdated = false;
+      let profileUpdated = false;
+
+      // 1. Native Supabase Auth ban / unban (requires service_role key)
+      const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.VITE_SUPABASE_SERVICE_ROLE_KEY || '').trim();
+      if (serviceRoleKey) {
+        try {
+          const adminClient = createClient(supabaseUrl, serviceRoleKey, {
+            auth: { persistSession: false, autoRefreshToken: false }
+          });
+          const banDuration = shouldDisable ? '876000h' : 'none';
+          if (cleanUserId) {
+            const { data: admData, error: admErr } = await adminClient.auth.admin.updateUserById(cleanUserId, {
+              ban_duration: banDuration
+            });
+            if (!admErr) {
+              authBanned = true;
+              if (admData?.user?.id) resolvedAuthId = admData.user.id;
+              if (admData?.user?.email && !cleanEmail) cleanEmail = admData.user.email.toLowerCase().trim();
+            }
+          }
+          if (!authBanned && cleanEmail) {
+            const { data: listData } = await adminClient.auth.admin.listUsers({ page: 1, perPage: 1000 });
+            const foundAuth = (listData?.users || []).find((au: any) => (au.email || '').toLowerCase().trim() === cleanEmail);
+            if (foundAuth?.id) {
+              const { error: admErr2 } = await adminClient.auth.admin.updateUserById(foundAuth.id, {
+                ban_duration: banDuration
+              });
+              if (!admErr2) {
+                authBanned = true;
+                resolvedAuthId = foundAuth.id;
+              }
+            }
+          }
+          if (shouldDisable && authBanned && resolvedAuthId && typeof adminClient.auth.admin.signOut === 'function') {
+            await adminClient.auth.admin.signOut(resolvedAuthId, 'global').catch(() => {});
+          }
+        } catch {}
+      }
+
+      // 2. SECURITY DEFINER RPC fallback (sets auth.users.banned_until & clears auth.sessions)
+      if (resolvedAuthId || cleanUserId) {
+        try {
+          const { data: rpcData, error: rpcErr } = await callerClient.rpc('admin_set_user_disabled', {
+            target_user_id: resolvedAuthId || cleanUserId,
+            should_disable: shouldDisable,
+            disable_reason: cleanReason
+          });
+          if (!rpcErr && rpcData?.success) {
+            rpcUpdated = true;
+            profileUpdated = true;
+            if (rpcData.user_id) resolvedAuthId = String(rpcData.user_id);
+            if (rpcData.email && !cleanEmail) cleanEmail = String(rpcData.email).toLowerCase().trim();
+          }
+        } catch {}
+      }
+
+      // 3. Direct profiles.is_disabled update (gracefully ignored if column not yet migrated)
+      if (!profileUpdated && (resolvedAuthId || cleanUserId)) {
+        try {
+          const { error: pErr } = await callerClient
+            .from('profiles')
+            .update({
+              is_disabled: shouldDisable,
+              disabled_at: shouldDisable ? new Date().toISOString() : null,
+              disabled_reason: shouldDisable ? cleanReason : null,
+              updated_at: new Date().toISOString()
+            })
+            .eq('id', resolvedAuthId || cleanUserId);
+          if (!pErr) profileUpdated = true;
+        } catch {}
+      }
+
+      // 4. Durable local SQLite store (ensures immediate login enforcement even before SQL migration)
+      const primaryKey = resolvedAuthId || cleanUserId || cleanEmail;
+      if (shouldDisable) {
+        db.prepare(`
+          INSERT INTO disabled_accounts (account_key, user_id, email, disabled, reason, disabled_by, updated_at)
+          VALUES (?, ?, ?, 1, ?, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT(account_key) DO UPDATE SET
+            user_id = COALESCE(excluded.user_id, user_id),
+            email = COALESCE(excluded.email, email),
+            disabled = 1,
+            reason = excluded.reason,
+            disabled_by = excluded.disabled_by,
+            updated_at = CURRENT_TIMESTAMP
+        `).run(primaryKey, resolvedAuthId || cleanUserId || null, cleanEmail || null, cleanReason, req.adminUserId || null);
+      } else {
+        if (resolvedAuthId || cleanUserId) {
+          db.prepare('DELETE FROM disabled_accounts WHERE user_id = ? OR account_key = ?').run(resolvedAuthId || cleanUserId, resolvedAuthId || cleanUserId);
+        }
+        if (cleanEmail) {
+          db.prepare('DELETE FROM disabled_accounts WHERE lower(email) = ? OR lower(account_key) = ?').run(cleanEmail, cleanEmail);
+        }
+      }
+
+      return res.json({
+        success: true,
+        disabled: shouldDisable,
+        user_id: resolvedAuthId || cleanUserId || null,
+        email: cleanEmail || null,
+        reason: shouldDisable ? cleanReason : null,
+        authBanned,
+        rpcUpdated,
+        profileUpdated,
+        localUpdated: true,
+        durableRemote: authBanned || rpcUpdated || profileUpdated,
+        message: shouldDisable
+          ? 'User account disabled. Login access has been revoked.'
+          : 'User account re-enabled. Login access has been restored.'
+      });
+    } catch (err: any) {
+      console.error('[Admin Toggle User Status Error]', err);
+      return res.status(500).json({ success: false, error: err?.message || 'Failed to update account status.' });
     }
   });
 

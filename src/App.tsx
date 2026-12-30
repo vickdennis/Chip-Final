@@ -23,6 +23,7 @@ import { COMMERCIAL_PAGES } from './data/commercialPagesData';
 import { supabase } from './supabaseClient';
 import { ToastContainer } from './components/Toast';
 import { extractUsernameFromPath } from './utils/usernameHelper';
+import { checkCurrentAccountDisabled, saveDisabledAccountNotice } from './utils/accountStatus';
 import { CurrencyProvider } from './context/CurrencyContext';
 import { initTikTokPixel, trackTikTokPageView } from './utils/tiktokPixel';
 
@@ -401,6 +402,15 @@ export default function App() {
 
         if (session?.user) {
           syncAuthUserProfile(session.user);
+          checkCurrentAccountDisabled(session.access_token).then((status) => {
+            if (status.disabled) {
+              saveDisabledAccountNotice(status.reason);
+              supabase.auth.signOut().catch(() => {});
+              setSession(null);
+              window.history.replaceState({}, '', '/login');
+              setCurrentView('login');
+            }
+          }).catch(() => {});
         }
 
         // Protect dashboard routes if session is absent or route completed OAuth/login cleanly to /dashboard
@@ -428,6 +438,15 @@ export default function App() {
       setSession(session);
       if (session?.user && (event === 'SIGNED_IN' || event === 'USER_UPDATED')) {
         syncAuthUserProfile(session.user);
+        checkCurrentAccountDisabled(session.access_token).then((status) => {
+          if (status.disabled) {
+            saveDisabledAccountNotice(status.reason);
+            supabase.auth.signOut().catch(() => {});
+            setSession(null);
+            window.history.replaceState({}, '', '/login');
+            setCurrentView('login');
+          }
+        }).catch(() => {});
       }
       if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'SIGNED_OUT') {
         oauthSettled = true;

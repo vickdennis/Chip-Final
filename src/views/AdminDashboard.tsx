@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ViewState } from '../App';
 import { supabase, adminAuthClient } from '../supabaseClient';
-import { Shield, ShieldAlert, CheckCircle, AlertCircle, Package, Users, LogOut, Search, Plus, Trash2, Edit2, Globe, BarChart2, DollarSign, Activity, Download, FileText, Eye, EyeOff, Key, Copy, Lock, Sun, Moon, X, CreditCard, Briefcase, Phone, MapPin, Calendar, Palette, ShoppingBag, ExternalLink, UserCheck, Check, Sparkles, Upload, Loader2, ArrowUp, ArrowDown, Share2, Layers, FileSpreadsheet, Database } from 'lucide-react';
+import { Shield, ShieldAlert, CheckCircle, AlertCircle, Package, Users, LogOut, Search, Plus, Trash2, Edit2, Globe, BarChart2, DollarSign, Activity, Download, FileText, Eye, EyeOff, Key, Copy, Lock, Sun, Moon, X, CreditCard, Briefcase, Phone, MapPin, Calendar, Palette, ShoppingBag, ExternalLink, UserCheck, Check, Sparkles, Upload, Loader2, ArrowUp, ArrowDown, Share2, Layers, FileSpreadsheet, Database, Ban } from 'lucide-react';
 import { SOCIAL_PLATFORMS, PROFILE_LAYOUTS, COLOR_PRESETS } from './UserDashboard';
 import { ebooksData } from '../utils/ebooksData';
 import { parseCsvText, mapCsvRowsToProfiles, convertGoogleUrlToCsvExport, downloadGoogleSheetsTemplateCsv, ParsedFormUser } from '../utils/googleFormParser';
@@ -58,7 +58,9 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
     return undefined;
   });
   const [search, setSearch] = useState('');
-  const [userFilter, setUserFilter] = useState<'all' | 'admin' | 'verified' | 'unverified'>('all');
+  const [userFilter, setUserFilter] = useState<'all' | 'admin' | 'verified' | 'unverified' | 'disabled'>('all');
+  const [disabledUsersMap, setDisabledUsersMap] = useState<Record<string, { disabled: boolean; reason: string | null }>>({});
+  const [togglingUserStatusId, setTogglingUserStatusId] = useState<string | null>(null);
 
   // Product form state
   const [editingProduct, setEditingProduct] = useState<any>(null);
@@ -497,6 +499,18 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
       setUserCredentials(credMap);
     } catch (e) {}
 
+    // Fetch disabled user accounts list from backend (merges SQLite + Supabase profiles.is_disabled)
+    try {
+      const authHeaders = await getAdminAuthHeaders();
+      const disRes = await fetch('/api/admin/disabled-users', { headers: authHeaders });
+      if (disRes.ok) {
+        const disJson = await disRes.json();
+        if (disJson?.disabledUsers && typeof disJson.disabledUsers === 'object') {
+          setDisabledUsersMap(disJson.disabledUsers);
+        }
+      }
+    } catch (e) {}
+
     // Fetch Direct Inquiries & Support Feedback
     try {
       let leadList: any[] = [];
@@ -644,6 +658,102 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
       }
     } catch (e: any) {
       toast.error(e?.message || 'Failed to update admin role');
+    }
+  };
+
+  const isUserDisabled = (u: any): boolean => {
+    if (!u) return false;
+    if (u.is_disabled === true) return true;
+    const idKey = u.id ? String(u.id) : '';
+    if (idKey && disabledUsersMap[idKey]?.disabled) return true;
+    const emailKey = String(u.email || '').toLowerCase().trim();
+    if (emailKey && disabledUsersMap[emailKey]?.disabled) return true;
+    const contactKey = String(u.contact_email || '').toLowerCase().trim();
+    if (contactKey && disabledUsersMap[contactKey]?.disabled) return true;
+    return false;
+  };
+
+  const executeToggleUserDisabled = async (user: any, shouldDisable: boolean) => {
+    const userId = user?.id ? String(user.id) : '';
+    const userEmail = String(user?.email || user?.contact_email || '').toLowerCase().trim();
+    const displayName = user?.full_name || user?.username || userEmail || 'this user';
+    setTogglingUserStatusId(userId || userEmail);
+    try {
+      const headers = await getAdminAuthHeaders({ 'Content-Type': 'application/json' });
+      const res = await fetch('/api/admin/toggle-user-status', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          user_id: userId,
+          email: userEmail,
+          disabled: shouldDisable,
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        toast.error(data?.error || `Failed to ${shouldDisable ? 'disable' : 'enable'} account.`);
+        return;
+      }
+
+      setDisabledUsersMap((prev) => {
+        const next = { ...prev };
+        if (shouldDisable) {
+          const entry = { disabled: true, reason: data.reason || null };
+          if (userId) next[userId] = entry;
+          if (userEmail) next[userEmail] = entry;
+          if (user?.contact_email) next[String(user.contact_email).toLowerCase().trim()] = entry;
+        } else {
+          if (userId) delete next[userId];
+          if (userEmail) delete next[userEmail];
+          if (user?.contact_email) delete next[String(user.contact_email).toLowerCase().trim()];
+        }
+        return next;
+      });
+      setUsers((prev) => prev.map((u) => (u.id === userId ? { ...u, is_disabled: shouldDisable } : u)));
+      if (editingUser?.id === userId) {
+        setEditingUser((prev: any) => (prev ? { ...prev, is_disabled: shouldDisable } : prev));
+      }
+
+      if (shouldDisable) {
+        toast.success(`Disabled ${displayName}. Login access is now blocked.`);
+      } else {
+        toast.success(`Re-enabled ${displayName}. Login access has been restored.`);
+      }
+    } catch (e: any) {
+      toast.error(e?.message || `Failed to ${shouldDisable ? 'disable' : 'enable'} user account.`);
+    } finally {
+      setTogglingUserStatusId(null);
+    }
+  };
+
+  const handleToggleUserDisabled = (user: any) => {
+    if (!user) return;
+    const currentlyDisabled = isUserDisabled(user);
+    if (user.id === currentUserId && !currentlyDisabled) {
+      toast.error('You cannot disable your own Super Admin account.');
+      return;
+    }
+    const label = user.full_name || (user.username ? `@${user.username}` : user.email || 'this user');
+    if (currentlyDisabled) {
+      setConfirmModal({
+        title: 'Re-enable User Account',
+        message: `Restore login access for ${label}? They will be able to sign in to their dashboard again immediately.`,
+        confirmLabel: 'Enable Account',
+        onConfirm: async () => {
+          setConfirmModal(null);
+          await executeToggleUserDisabled(user, false);
+        },
+      });
+    } else {
+      setConfirmModal({
+        title: 'Disable User Account',
+        message: `Block login access for ${label}? They will be signed out and prevented from logging in until you re-enable their account.`,
+        confirmLabel: 'Disable Account',
+        onConfirm: async () => {
+          setConfirmModal(null);
+          await executeToggleUserDisabled(user, true);
+        },
+      });
     }
   };
 
@@ -1445,6 +1555,7 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
     if (userFilter === 'admin' && !u.is_admin) return false;
     if (userFilter === 'verified' && !u.is_verified) return false;
     if (userFilter === 'unverified' && u.is_verified) return false;
+    if (userFilter === 'disabled' && !isUserDisabled(u)) return false;
 
     const q = (search || '').toLowerCase().trim();
     if (!q) return true;
@@ -2330,6 +2441,17 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
               >
                 <AlertCircle className="w-3 h-3" /> Unverified ({users.filter(u => !u.is_verified).length})
               </button>
+              <button
+                type="button"
+                onClick={() => setUserFilter('disabled')}
+                className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+                  userFilter === 'disabled'
+                    ? 'bg-rose-600 text-white shadow-xs'
+                    : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 hover:opacity-80'
+                }`}
+              >
+                <Ban className="w-3 h-3" /> Disabled ({users.filter(u => isUserDisabled(u)).length})
+              </button>
             </div>
 
             <div className="overflow-x-auto rounded-2xl border border-neutral-200/80 dark:border-white/10">
@@ -2345,8 +2467,10 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
-                  {filteredUsers.map(u => (
-                    <tr key={u.id} className="hover:bg-neutral-50/60 dark:hover:bg-white/[0.02] transition-colors">
+                  {filteredUsers.map(u => {
+                    const disabledAcct = isUserDisabled(u);
+                    return (
+                    <tr key={u.id} className={`transition-colors ${disabledAcct ? 'bg-rose-50/40 dark:bg-rose-950/15 opacity-80' : 'hover:bg-neutral-50/60 dark:hover:bg-white/[0.02]'}`}>
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-3">
                           {u.cover_image_url ? (
@@ -2436,15 +2560,21 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
                         })()}
                       </td>
                       <td className="py-3.5 px-4">
-                        {u.is_verified ? (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-semibold">
-                            <CheckCircle className="w-3 h-3" /> Verified
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400 text-[11px] font-medium">
-                            Standard
-                          </span>
-                        )}
+                        <div className="flex flex-col items-start gap-1">
+                          {disabledAcct ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70 text-[11px] font-bold">
+                              <Ban className="w-3 h-3" /> Disabled
+                            </span>
+                          ) : u.is_verified ? (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-[11px] font-semibold">
+                              <CheckCircle className="w-3 h-3" /> Verified
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-400 text-[11px] font-medium">
+                              Standard
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3.5 px-4">
                         {u.is_admin ? (
@@ -2478,6 +2608,26 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
                             disabled={u.id === currentUserId}
                           >
                             {u.is_admin ? 'Revoke Admin' : 'Make Admin'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleUserDisabled(u)}
+                            disabled={(u.id === currentUserId && !disabledAcct) || togglingUserStatusId === u.id}
+                            className={`px-3 py-1.5 rounded-full border font-bold text-xs transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-40 whitespace-nowrap ${
+                              disabledAcct
+                                ? 'border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
+                                : 'border-rose-500/35 bg-rose-500/10 hover:bg-rose-500/20 text-rose-700 dark:text-rose-300'
+                            }`}
+                            title={disabledAcct ? 'Re-enable user login access' : 'Disable user login access'}
+                          >
+                            {togglingUserStatusId === u.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : disabledAcct ? (
+                              <UserCheck className="w-3.5 h-3.5" />
+                            ) : (
+                              <Ban className="w-3.5 h-3.5" />
+                            )}
+                            <span>{disabledAcct ? 'Enable' : 'Disable'}</span>
                           </button>
                           <button
                             onClick={() => {
@@ -2529,7 +2679,8 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
                         </div>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                   {filteredUsers.length === 0 && (
                     <tr>
                       <td colSpan={6} className="p-8 text-center text-neutral-400 text-sm">
@@ -3398,6 +3549,52 @@ export default function AdminDashboard({ onNavigate, isDarkMode, toggleDarkMode 
                             />
                             <div className="w-11 h-6 bg-neutral-300 peer-focus:outline-none rounded-full peer dark:bg-neutral-700 peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-[#16a34a]"></div>
                           </label>
+                        </div>
+
+                        {/* Account Login Access (Disable / Enable) */}
+                        <div className={`p-4 border rounded-2xl flex items-center justify-between gap-3 ${
+                          isUserDisabled(editingUser)
+                            ? 'bg-rose-50/70 dark:bg-rose-950/20 border-rose-200 dark:border-rose-800/60'
+                            : 'bg-neutral-50 dark:bg-[#151821] border-neutral-200/80 dark:border-white/10'
+                        }`}>
+                          <div className="flex items-center gap-3">
+                            <div className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+                              isUserDisabled(editingUser)
+                                ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
+                                : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                            }`}>
+                              {isUserDisabled(editingUser) ? <Ban className="w-5 h-5" /> : <UserCheck className="w-5 h-5" />}
+                            </div>
+                            <div>
+                              <span className="text-sm font-bold text-neutral-900 dark:text-white block">
+                                {isUserDisabled(editingUser) ? 'Account Disabled (Login Blocked)' : 'Account Active (Login Enabled)'}
+                              </span>
+                              <span className="text-xs text-neutral-500 dark:text-neutral-400 block mt-0.5">
+                                {isUserDisabled(editingUser)
+                                  ? 'This user cannot sign in until you re-enable their account'
+                                  : 'Disable this account to immediately block login access'}
+                              </span>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={(editingUser.id === currentUserId && !isUserDisabled(editingUser)) || togglingUserStatusId === editingUser.id}
+                            onClick={() => handleToggleUserDisabled(editingUser)}
+                            className={`px-4 py-2 rounded-full font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-40 transition-colors ${
+                              isUserDisabled(editingUser)
+                                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                                : 'bg-rose-600 hover:bg-rose-500 text-white'
+                            }`}
+                          >
+                            {togglingUserStatusId === editingUser.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : isUserDisabled(editingUser) ? (
+                              <UserCheck className="w-3.5 h-3.5" />
+                            ) : (
+                              <Ban className="w-3.5 h-3.5" />
+                            )}
+                            <span>{isUserDisabled(editingUser) ? 'Enable Account' : 'Disable Account'}</span>
+                          </button>
                         </div>
 
                         {/* Enterprise Assignment */}

@@ -76,6 +76,9 @@ export function extractAuthErrorMessage(err: any, mode: AuthFlowMode = 'login'):
   if (lower.includes('invalid login credentials') || lower.includes('invalid_credentials')) {
     return 'Incorrect email or password. Please verify and try again, or use "Forgot password?".';
   }
+  if (lower.includes('user is banned') || lower.includes('user_banned') || lower.includes('account has been disabled') || lower.includes('account is disabled')) {
+    return 'Your account has been disabled by an administrator. Please contact support@chipng.com if you believe this is a mistake.';
+  }
   if (lower.includes('email not confirmed')) {
     return 'Please confirm your email address via the link sent to your inbox before signing in.';
   }
