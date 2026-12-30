@@ -86,12 +86,12 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
   const defaultFinish = isDebit
     ? 'gold'
     : isMetal
-    ? 'obsidian'
+    ? 'silver'
     : isWhite
     ? 'white'
     : 'black';
 
-  const [selectedFinish, setSelectedFinish] = useState<'obsidian' | 'black' | 'white' | 'gold'>(defaultFinish);
+  const [selectedFinish, setSelectedFinish] = useState<'silver' | 'black' | 'white' | 'gold'>(defaultFinish);
 
   // Card Engraving Customization fields
   const [engravedName, setEngravedName] = useState('');
@@ -154,7 +154,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
   const resolvedProductLabel = hideLiveVisualizer
     ? product.name
     : isMetal || isDebit
-    ? `${product.name} (${selectedFinish === 'gold' ? '24K Gold' : 'Matte Obsidian'})`
+    ? `${product.name} (${selectedFinish === 'gold' ? 'Brushed Gold' : 'Silver'})`
     : selectedFinish === 'black'
     ? 'Black PVC Card (Custom UV Print)'
     : 'White PVC Card (Custom Print)';
@@ -185,7 +185,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
   // Sync default finish when product changes
   useEffect(() => {
     setSelectedFinish(
-      isDebit ? 'gold' : isMetal ? 'obsidian' : isWhite ? 'white' : 'black'
+      isDebit ? 'gold' : isMetal ? 'silver' : isWhite ? 'white' : 'black'
     );
   }, [product.id, isDebit, isMetal, isWhite]);
 
@@ -426,13 +426,13 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
   // Card Preview styling depending on finish
   const getCardStyle = () => {
     if (selectedFinish === 'gold') {
-      return 'bg-gradient-to-tr from-[#9B7B2C] via-[#F3E796] to-[#C8A246] text-neutral-950 shadow-2xl border-amber-300/40';
+      return 'bg-gradient-to-tr from-[#A8862D] via-[#EBD67A] to-[#C49D3D] text-neutral-950 shadow-2xl border-amber-300/50';
     }
     if (selectedFinish === 'white') {
       return 'bg-gradient-to-tr from-neutral-100 via-white to-neutral-200 text-neutral-950 shadow-2xl border-neutral-300';
     }
-    if (selectedFinish === 'obsidian') {
-      return 'bg-gradient-to-tr from-[#0F1014] via-[#1F222B] to-[#121318] text-white shadow-2xl border-white/10';
+    if (selectedFinish === 'silver') {
+      return 'bg-gradient-to-tr from-[#C8CDD3] via-[#EEF0F3] to-[#9FA6B0] text-neutral-950 shadow-2xl border-neutral-300/80';
     }
     // Matte black PVC
     return 'bg-gradient-to-tr from-[#000000] via-[#111111] to-[#1a1a1a] text-white shadow-2xl border-white/5';
@@ -622,15 +622,15 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
                         <div className="grid grid-cols-2 gap-2">
                           <button
                             type="button"
-                            onClick={() => setSelectedFinish('obsidian')}
+                            onClick={() => setSelectedFinish('silver')}
                             className={`p-2.5 rounded-xl border text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
-                              selectedFinish === 'obsidian'
-                                ? 'border-neutral-950 bg-neutral-950 text-white dark:border-white'
+                              selectedFinish === 'silver'
+                                ? 'border-neutral-400 bg-neutral-200 text-neutral-950 dark:bg-neutral-800 dark:text-white dark:border-neutral-300'
                                 : 'border-neutral-200 dark:border-white/10 hover:border-neutral-400'
                             }`}
                           >
-                            <span className="w-3.5 h-3.5 rounded-full bg-neutral-900 border border-neutral-600 shrink-0" />
-                            <span className="truncate">Matte Obsidian</span>
+                            <span className="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-neutral-400 via-neutral-200 to-neutral-100 border border-neutral-400 shrink-0" />
+                            <span className="truncate">Silver</span>
                           </button>
                           <button
                             type="button"
@@ -641,8 +641,8 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
                                 : 'border-neutral-200 dark:border-white/10 hover:border-neutral-400'
                             }`}
                           >
-                            <span className="w-3.5 h-3.5 rounded-full bg-amber-400 border border-amber-600 shrink-0" />
-                            <span className="truncate">24K Mirror Gold</span>
+                            <span className="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-amber-600 via-amber-300 to-amber-500 border border-amber-600 shrink-0" />
+                            <span className="truncate">Brushed Gold</span>
                           </button>
                         </div>
                       </div>

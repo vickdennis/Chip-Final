@@ -45,7 +45,7 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
 }) => {
   // Card Finish Configuration State
   const [pvcFinish, setPvcFinish] = useState<'black' | 'white' | 'split'>('split');
-  const [ceoFinish, setCeoFinish] = useState<'obsidian' | 'silver' | 'gold'>('obsidian');
+  const [ceoFinish, setCeoFinish] = useState<'silver' | 'gold'>('silver');
 
   // Checkout modal state
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
@@ -176,7 +176,8 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
   };
 
   const getWhatsAppConciergeUrl = () => {
-    const text = `Hi CHIP NG! 👋\n\nI want to order the *Corporate Fleet Bundle (10 PVC + 1 Free CEO Metal for ${formatNgn(BUNDLE_PRICE)})* for my organization.\n\n*Company Name:* ${companyName || '[My Company]'}\n*Contact Person:* ${contactName || '[My Name]'}\n*Selected PVC Finish:* ${pvcFinish === 'split' ? '5 Black + 5 White' : pvcFinish === 'black' ? '10 Matte Black' : '10 Ceramic White'}\n*Selected CEO Metal Finish:* ${ceoFinish.toUpperCase()}\n\nPlease send us the invoice details and artwork specifications.`;
+    const ceoLabel = ceoFinish === 'gold' ? 'BRUSHED GOLD' : 'SILVER';
+    const text = `Hi CHIP NG! 👋\n\nI want to order the *Corporate Fleet Bundle (10 PVC + 1 Free CEO Metal for ${formatNgn(BUNDLE_PRICE)})* for my organization.\n\n*Company Name:* ${companyName || '[My Company]'}\n*Contact Person:* ${contactName || '[My Name]'}\n*Selected PVC Finish:* ${pvcFinish === 'split' ? '5 Black + 5 White' : pvcFinish === 'black' ? '10 Matte Black' : '10 Ceramic White'}\n*Selected CEO Metal Finish:* ${ceoLabel}\n\nPlease send us the invoice details and artwork specifications.`;
     return `https://wa.me/2348100764154?text=${encodeURIComponent(text)}`;
   };
 
@@ -308,30 +309,21 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
                 <div className="inline-flex p-1 rounded-xl bg-neutral-200/60 dark:bg-black/40 border border-neutral-300 dark:border-white/10 gap-1 text-xs font-semibold">
                   <button
                     type="button"
-                    onClick={() => setCeoFinish('obsidian')}
-                    className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                      ceoFinish === 'obsidian' ? 'bg-neutral-950 text-white dark:bg-white dark:text-neutral-950 font-bold' : 'text-neutral-600 dark:text-neutral-400'
-                    }`}
-                  >
-                    Matte Obsidian
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => setCeoFinish('silver')}
                     className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                      ceoFinish === 'silver' ? 'bg-neutral-300 text-neutral-900 font-bold' : 'text-neutral-600 dark:text-neutral-400'
+                      ceoFinish === 'silver' ? 'bg-neutral-300 text-neutral-950 font-bold shadow-xs' : 'text-neutral-600 dark:text-neutral-400'
                     }`}
                   >
-                    Brushed Steel
+                    Silver
                   </button>
                   <button
                     type="button"
                     onClick={() => setCeoFinish('gold')}
                     className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                      ceoFinish === 'gold' ? 'bg-amber-400 text-neutral-950 font-bold' : 'text-neutral-600 dark:text-neutral-400'
+                      ceoFinish === 'gold' ? 'bg-amber-400 text-neutral-950 font-bold shadow-xs' : 'text-neutral-600 dark:text-neutral-400'
                     }`}
                   >
-                    24K Gold Finish
+                    Brushed Gold
                   </button>
                 </div>
               </div>
@@ -738,7 +730,7 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
                 </div>
                 <div className="flex justify-between text-xs text-neutral-500">
                   <span>1x Free Executive CEO Metal Card:</span>
-                  <span className="text-[#16a34a] font-bold">{ceoFinish.toUpperCase()} ({formatNgn(0)})</span>
+                  <span className="text-[#16a34a] font-bold">{ceoFinish === 'gold' ? 'BRUSHED GOLD' : 'SILVER'} ({formatNgn(0)})</span>
                 </div>
                 <div className="flex justify-between text-xs text-neutral-500">
                   <span>Priority Insured Delivery ({deliveryCountryObj.name}):</span>

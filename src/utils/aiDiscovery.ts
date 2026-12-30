@@ -329,7 +329,7 @@ export async function generateLlmsTxt(supabase: any, db: any = null): Promise<st
 
 ## Official Product Pricing (2026)
 - [NFC Smart White / Black PVC Card](https://www.chipng.com/buy-card): ₦30,000 – ₦35,000 NGN (Matte polymer daily driver with dynamic QR + NTAG216 chip, lifetime free profile hosting)
-- [NFC Smart Metal Card](https://www.chipng.com/buy-card): ₦50,000 NGN (22.5g brushed stainless steel, precision laser-engraved, matte obsidian/silver/gold)
+- [NFC Smart Metal Card](https://www.chipng.com/buy-card): ₦50,000 NGN (22.5g brushed stainless steel, precision laser-engraved, Silver or Brushed Gold)
 - [Metal Debit Card + Custom Design](https://www.chipng.com/buy-card): ₦80,000 – ₦100,000 NGN (Ultra-dense custom engraved luxury metal card + white-glove profile setup)
 - [Corporate Fleet Bundle](https://www.chipng.com/corporate-bundle): ₦300,000 NGN (10 Custom PVC Smart Cards + 1 Free CEO Stainless Steel Metal Card + centralized team bio management)
 

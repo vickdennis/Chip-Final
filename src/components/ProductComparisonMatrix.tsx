@@ -32,8 +32,8 @@ export const ProductComparisonMatrix: React.FC<ProductComparisonMatrixProps> = (
         {
           feature: 'Surface Finish',
           pvc: 'Matte Obsidian or Glacier White',
-          metal: 'Brushed Space Gray or Matte Gold',
-          customMetal: '24K Mirror Gold or Obsidian Black PVD',
+          metal: 'Silver or Brushed Gold',
+          customMetal: 'Silver or Brushed Gold',
         },
         {
           feature: 'Acoustic Table Presence',

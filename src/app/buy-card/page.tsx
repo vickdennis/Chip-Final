@@ -159,7 +159,7 @@ export default function BuyCardPage() {
               Executive • 24g Steel
             </span>
             <h2 className="text-2xl font-bold text-white mt-4 mb-1">NFC Smart Metal Card</h2>
-            <p className="text-xs text-slate-400 mb-4">Brushed Space Gray & Matte Obsidian</p>
+            <p className="text-xs text-slate-400 mb-4">Silver & Brushed Gold</p>
             <div className="text-3xl font-extrabold text-white mb-2">
               ₦50,000 <span className="text-xs font-normal text-slate-400">Fixed</span>
             </div>
@@ -189,7 +189,7 @@ export default function BuyCardPage() {
               Bespoke Luxury • 28g Alloy
             </span>
             <h2 className="text-2xl font-bold text-white mt-4 mb-1">Metal Debit Card + Custom Design</h2>
-            <p className="text-xs text-slate-400 mb-4">24K Mirror Gold & Matte Obsidian</p>
+            <p className="text-xs text-slate-400 mb-4">Silver & Brushed Gold</p>
             <div className="text-3xl font-extrabold text-white mb-2">
               ₦80,000 – ₦100,000
             </div>
@@ -199,7 +199,7 @@ export default function BuyCardPage() {
             <ul className="text-xs space-y-2 text-slate-300">
               <li>✓ Functional Bank EMV Debit Transplant</li>
               <li>✓ Deep CNC Dual-Sided Laser Relief</li>
-              <li>✓ 24K Gold Mirror or Obsidian Black</li>
+              <li>✓ Silver or Brushed Gold</li>
               <li>✓ 1-on-1 Bespoke Designer Proofing</li>
               <li>✓ Lifetime Indestructible Warranty</li>
             </ul>
@@ -239,7 +239,7 @@ export default function BuyCardPage() {
                 <td className="py-3 px-2 font-medium text-white">Material</td>
                 <td className="py-3 px-2">Polymer PVC</td>
                 <td className="py-3 px-2">304 Stainless Steel</td>
-                <td className="py-3 px-2">Aerospace Alloy / 24K PVD</td>
+                <td className="py-3 px-2">Silver / Brushed Gold Alloy</td>
               </tr>
               <tr>
                 <td className="py-3 px-2 font-medium text-white">Engraving / Print</td>

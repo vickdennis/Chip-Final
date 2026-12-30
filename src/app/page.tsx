@@ -221,7 +221,7 @@ export default function HomePage() {
               <ul className="text-xs space-y-2 text-slate-300">
                 <li>✓ Functional EMV Bank Debit Transplant</li>
                 <li>✓ Deep CNC Dual-Sided Laser Relief</li>
-                <li>✓ 24K Mirror Gold or Obsidian Black</li>
+                <li>✓ Silver or Brushed Gold</li>
                 <li>✓ 1-on-1 Bespoke Concierge Design Proof</li>
                 <li>✓ Lifetime Indestructible Warranty</li>
               </ul>

@@ -162,7 +162,7 @@ export default function PricingPage() {
                 <span className="block text-xs text-amber-400 font-normal">Functional EMV Transplant</span>
               </td>
               <td className="py-4 px-4 font-mono font-bold text-amber-300 text-base">₦80,000 – ₦100,000</td>
-              <td className="py-4 px-4 text-xs">28g Aerospace Alloy, 24K Gold / Black</td>
+              <td className="py-4 px-4 text-xs">28g Aerospace Alloy, Silver / Brushed Gold</td>
               <td className="py-4 px-4 text-xs">C-Suite leaders, bespoke luxury collectors</td>
               <td className="py-4 px-4">
                 <a

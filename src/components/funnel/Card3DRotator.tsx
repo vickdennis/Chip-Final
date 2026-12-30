@@ -112,20 +112,20 @@ export const Card3DRotator: React.FC<Card3DRotatorProps> = ({
         };
       case 'metal_spacegray':
         return {
-          solidBg: '#13161D',
-          bg: 'bg-[#13161D]',
-          gradientOverlay: 'bg-gradient-to-br from-[#1C2028] via-[#242A35] to-[#12151B]',
-          border: 'border-slate-500/40 shadow-[0_25px_60px_rgba(0,0,0,0.7),inset_0_1px_1px_rgba(255,255,255,0.3)]',
-          textColor: 'text-white',
-          subTextColor: 'text-slate-300',
-          accentColor: 'text-sky-400',
-          chipColor: 'bg-gradient-to-br from-amber-400/80 to-amber-600 border-amber-300/60',
-          badge: '28g Stainless Steel',
-          sheen: 'from-white/25 via-transparent to-white/5',
-          backTextColor: 'text-white',
-          backMutedColor: 'text-white/60',
-          backBorderColor: 'border-white/10',
-          magStripe: 'bg-black border-neutral-700/60',
+          solidBg: '#CFD4DA',
+          bg: 'bg-[#CFD4DA]',
+          gradientOverlay: 'bg-gradient-to-br from-[#B8BEC6] via-[#EEF1F4] to-[#9EA6B0]',
+          border: 'border-slate-300/80 shadow-[0_25px_60px_rgba(0,0,0,0.45),inset_0_1px_2px_rgba(255,255,255,0.8)]',
+          textColor: 'text-slate-900',
+          subTextColor: 'text-slate-700',
+          accentColor: 'text-slate-800',
+          chipColor: 'bg-gradient-to-br from-slate-200 to-slate-400 border-slate-300',
+          badge: 'Silver Metal Finish',
+          sheen: 'from-white/50 via-transparent to-white/10',
+          backTextColor: 'text-slate-900',
+          backMutedColor: 'text-slate-700/80',
+          backBorderColor: 'border-slate-400/40',
+          magStripe: 'bg-neutral-800 border-neutral-600/60',
         };
       case 'metal_gold':
         return {
@@ -137,7 +137,7 @@ export const Card3DRotator: React.FC<Card3DRotatorProps> = ({
           subTextColor: 'text-[#E8D4A2]',
           accentColor: 'text-amber-200',
           chipColor: 'bg-gradient-to-br from-amber-300 to-amber-500 border-amber-200',
-          badge: '24K Mirror Luxe Finish',
+          badge: 'Brushed Gold Finish',
           sheen: 'from-amber-200/40 via-transparent to-amber-100/10',
           backTextColor: 'text-[#FFF8E7]',
           backMutedColor: 'text-[#E8D4A2]/70',

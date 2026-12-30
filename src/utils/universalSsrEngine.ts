@@ -904,7 +904,7 @@ const HOME_SSR_HTML = buildSsrShell(`
         <tr>
           <td style="padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.08);">Metal Debit Card + Custom Design</td>
           <td style="padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.08);">₦80,000 – ₦100,000</td>
-          <td style="padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.08);">Dual-sided custom CNC/fiber artwork, mirror gold or obsidian finish, concierge profile setup.</td>
+          <td style="padding: 12px; border-bottom: 1px solid rgba(255,255,255,0.08);">Dual-sided custom CNC/fiber artwork, Silver or Brushed Gold finish, concierge profile setup.</td>
         </tr>
         <tr>
           <td style="padding: 12px;">Corporate Fleet Bundle (10 + 1 Free CEO Metal)</td>
@@ -956,7 +956,7 @@ const BUY_CARD_SSR_HTML = buildSsrShell(`
     </article>
     <article style="padding: 20px; border: 1px solid rgba(255,255,255,0.12); border-radius: 16px;">
       <h2 style="margin: 0 0 6px 0; font-size: 20px; color: #FFFFFF;">Custom Metal Card (Bespoke &amp; Flagship) — ₦80,000 – ₦100,000</h2>
-      <p style="margin: 0; color: #A1A1AA;">1-on-1 custom front &amp; back engraving in Matte Black, 24K Gold Mirror, or Brushed Steel—scratch-proof artwork that never fades, plus pre-dispatch video check.</p>
+      <p style="margin: 0; color: #A1A1AA;">1-on-1 custom front &amp; back engraving in Silver or Brushed Gold—scratch-proof artwork that never fades, plus pre-dispatch video check.</p>
     </article>
     <article style="padding: 20px; border: 1px solid rgba(255,255,255,0.12); border-radius: 16px;">
       <h2 style="margin: 0 0 6px 0; font-size: 20px; color: #FFFFFF;">Corporate Team Pack (10 PVC + 1 CEO Metal) — ₦300,000</h2>

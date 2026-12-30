@@ -73,7 +73,7 @@ export const COMMERCIAL_PAGES: Record<string, CommercialPageInfo> = {
       { label: 'Production Hub', value: 'CHIP NG Lagos Production Facility' },
       { label: 'Dispatch Speed', value: '24–48 Hours across Lagos State' },
       { label: 'Card Weight', value: 'Metal: 22.5 grams • PVC: 5.4 grams' },
-      { label: 'Finish', value: 'Matte Obsidian, 24K Gold Mirror, Titanium Brushed' }
+      { label: 'Finish', value: 'Silver, Brushed Gold' }
     ],
     faqs: [
       { question: 'Can I pick up my card in Lagos?', answer: 'Yes! We offer dispatch via local rider courier across Lagos (Island & Mainland) or pickup options upon notification.' },
@@ -137,7 +137,7 @@ export const COMMERCIAL_PAGES: Record<string, CommercialPageInfo> = {
   'nfc-metal-business-card': {
     slug: 'nfc-metal-business-card',
     metaTitle: 'NFC Metal Business Card Nigeria — Heavyweight Stainless Steel | CHIP NG',
-    metaDescription: 'Order custom metal NFC business cards in Nigeria. Heavyweight 304 aerospace stainless steel, fiber-laser engraving, 24K gold mirror & matte obsidian finishes.',
+    metaDescription: 'Order custom metal NFC business cards in Nigeria. Heavyweight 304 aerospace stainless steel, fiber-laser engraving, Silver & Brushed Gold finishes.',
     heroBadge: 'Luxury Heavyweight Metal Series',
     headline: 'The Ultimate Executive NFC Metal Business Card.',
     subheadline: 'Precision crafted from aerospace-grade stainless steel with fiber-laser deep engraving. 22 grams of authoritative weight that turns every introduction into a deal.',
@@ -156,7 +156,7 @@ export const COMMERCIAL_PAGES: Record<string, CommercialPageInfo> = {
     technicalSpecs: [
       { label: 'Chassis Material', value: '304 High-Carbon Stainless Steel' },
       { label: 'Thickness & Weight', value: '0.8mm Thickness • 22.5 grams Weight' },
-      { label: 'Surface Finishes', value: 'Matte Obsidian Black, Brushed Titanium Silver, 24K Gold Mirror' },
+      { label: 'Surface Finishes', value: 'Silver, Brushed Gold' },
       { label: 'Shielding', value: 'Multi-layer ferrite polymer barrier (anti-attenuation)' }
     ],
     faqs: [
@@ -240,7 +240,7 @@ export const COMMERCIAL_PAGES: Record<string, CommercialPageInfo> = {
       { role: 'Senior Realtor (Lekki & Epe Corridor)', scenario: 'Touring high-net-worth investors across commercial land developments.', quote: 'Diaspora clients love the tech. They tap my card and have my WhatsApp, office address, and CAC registration details saved before we even sit down.' }
     ],
     technicalSpecs: [
-      { label: 'Recommended Card', value: 'Custom Metal Card (Gold or Obsidian Finish)' },
+      { label: 'Recommended Card', value: 'Custom Metal Card (Silver or Brushed Gold Finish)' },
       { label: 'Feature Highlights', value: 'Interactive Listing Gallery, Brochure Downloads, vCard Save' }
     ],
     faqs: [

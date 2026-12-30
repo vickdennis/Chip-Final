@@ -7,16 +7,15 @@ import chipngExactTile from '../../assets/images/chipng_exact_tile.png';
 export const MakroInteractiveShowcase: React.FC<{ onGetStarted: () => void }> = ({ onGetStarted }) => {
   const { currency, isInternational, formatNgn } = useCurrency();
   const [activeTab, setActiveTab] = useState<'card' | 'bio' | 'leads' | 'telemetry'>('card');
-  const [selectedTheme, setSelectedTheme] = useState<'obsidian' | 'gold' | 'titanium' | 'lime'>('obsidian');
+  const [selectedTheme, setSelectedTheme] = useState<'silver' | 'gold' | 'lime'>('silver');
   const [leadSaved, setLeadSaved] = useState(false);
   const [exchangeSuccess, setExchangeSuccess] = useState(false);
   const [visitorName, setVisitorName] = useState('');
   const [visitorPhone, setVisitorPhone] = useState('');
 
   const finishPrices = {
-    obsidian: { price: formatNgn(50000), label: 'Matte Obsidian Metal' },
-    gold: { price: formatNgn(100000), label: '24K Gold Mirror Finish' },
-    titanium: { price: formatNgn(80000), label: 'Titanium Silver Alloy' },
+    silver: { price: formatNgn(50000), label: 'Silver Metal' },
+    gold: { price: formatNgn(100000), label: 'Brushed Gold Metal' },
     lime: { price: formatNgn(35000), label: 'CHIP Eco Leaf Green PVC' },
   };
 
@@ -83,7 +82,7 @@ export const MakroInteractiveShowcase: React.FC<{ onGetStarted: () => void }> = 
                   Your physical handshake meets digital velocity.
                 </h3>
                 <p className="text-sm sm:text-base text-neutral-600 dark:text-neutral-400 leading-relaxed">
-                  Crafted in premium heavy metal, brushed titanium, or minimalist matte PVC. Embedded with sub-10ms contactless NFC chips that work with every smartphone.
+                  Crafted in premium Silver or Brushed Gold metal, or minimalist matte PVC. Embedded with sub-10ms contactless NFC chips that work with every smartphone.
                 </p>
 
                 {/* Theme Selector */}
@@ -91,17 +90,17 @@ export const MakroInteractiveShowcase: React.FC<{ onGetStarted: () => void }> = 
                   <label className="text-xs font-semibold uppercase tracking-wider text-neutral-500">
                     Select Card Finish & Material
                   </label>
-                  <div className="grid grid-cols-2 gap-2 sm:gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 sm:gap-3">
                     <button
-                      onClick={() => setSelectedTheme('obsidian')}
+                      onClick={() => setSelectedTheme('silver')}
                       className={`flex items-center gap-2 p-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                        selectedTheme === 'obsidian'
-                          ? 'border-neutral-900 bg-neutral-900 text-white dark:border-white'
+                        selectedTheme === 'silver'
+                          ? 'border-neutral-400 bg-neutral-200 dark:bg-neutral-800 text-neutral-950 dark:text-white'
                           : 'border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:border-neutral-400'
                       }`}
                     >
-                      <span className="w-3.5 h-3.5 rounded-full bg-black border border-neutral-600 shrink-0"></span>
-                      <span className="truncate">Matte Obsidian</span>
+                      <span className="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-neutral-400 via-neutral-200 to-neutral-100 border border-neutral-400 shrink-0"></span>
+                      <span className="truncate">Silver</span>
                     </button>
                     <button
                       onClick={() => setSelectedTheme('gold')}
@@ -111,19 +110,8 @@ export const MakroInteractiveShowcase: React.FC<{ onGetStarted: () => void }> = 
                           : 'border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:border-neutral-400'
                       }`}
                     >
-                      <span className="w-3.5 h-3.5 rounded-full bg-amber-400 border border-amber-600 shrink-0"></span>
-                      <span className="truncate">24K Mirror Gold</span>
-                    </button>
-                    <button
-                      onClick={() => setSelectedTheme('titanium')}
-                      className={`flex items-center gap-2 p-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
-                        selectedTheme === 'titanium'
-                          ? 'border-neutral-400 bg-neutral-200 dark:bg-neutral-800 text-neutral-950 dark:text-white'
-                          : 'border-neutral-200 dark:border-neutral-800 text-neutral-700 dark:text-neutral-300 hover:border-neutral-400'
-                      }`}
-                    >
-                      <span className="w-3.5 h-3.5 rounded-full bg-neutral-300 border border-neutral-400 shrink-0"></span>
-                      <span className="truncate">Titanium Alloy</span>
+                      <span className="w-3.5 h-3.5 rounded-full bg-gradient-to-tr from-amber-600 via-amber-300 to-amber-500 border border-amber-600 shrink-0"></span>
+                      <span className="truncate">Brushed Gold</span>
                     </button>
                     <button
                       onClick={() => setSelectedTheme('lime')}
@@ -167,12 +155,10 @@ export const MakroInteractiveShowcase: React.FC<{ onGetStarted: () => void }> = 
               <div className="lg:col-span-7 flex items-center justify-center p-8 bg-neutral-50 dark:bg-[#181B24] rounded-2xl border border-neutral-200/60 dark:border-neutral-800 min-h-[360px]">
                 <div
                   className={`w-full max-w-[390px] aspect-[1.586/1] rounded-2xl p-6 sm:p-7 shadow-2xl transition-all duration-500 flex flex-col justify-between relative overflow-hidden group hover:scale-[1.02] ${
-                    selectedTheme === 'obsidian'
-                      ? 'bg-gradient-to-tr from-neutral-950 via-neutral-900 to-neutral-800 text-white border border-neutral-700/50'
+                    selectedTheme === 'silver'
+                      ? 'bg-gradient-to-tr from-[#C8CDD3] via-[#EEF0F3] to-[#9FA6B0] text-neutral-950 border border-neutral-300'
                       : selectedTheme === 'gold'
-                      ? 'bg-gradient-to-tr from-amber-700 via-amber-500 to-amber-200 text-neutral-950 border border-amber-300 shadow-amber-500/20'
-                      : selectedTheme === 'titanium'
-                      ? 'bg-gradient-to-tr from-neutral-300 via-neutral-100 to-neutral-400 text-neutral-900 border border-neutral-300'
+                      ? 'bg-gradient-to-tr from-[#A8862D] via-[#EBD67A] to-[#C49D3D] text-neutral-950 border border-amber-300 shadow-amber-500/20'
                       : 'bg-gradient-to-tr from-neutral-950 via-neutral-900 to-[#1e2410] text-white border border-[#16a34a]/50'
                   }`}
                 >
