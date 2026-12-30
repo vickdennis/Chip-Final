@@ -276,7 +276,7 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
       `📌 *Order Ref:* ${refString}`,
       `💳 *Card Tier:* ${tierDisplay} NFC Card (${data.material || 'Standard'})`,
       `💰 *Amount Paid:* ${formattedAmount}`,
-      '🏦 *Destination Bank:* CHUKA VICTOR OKOYE (OPay: 611 287 2208)',
+      '🏦 *Destination Bank:* CHIPNG PREMIER PLATFORM (PALMPAY: 898-8777-578)',
       '',
       '👤 *Customer Details:*',
       `• Name: ${cleanCustomerName}`,
@@ -313,10 +313,10 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
   const copyBankDetails = () => {
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText('6112872208');
+        navigator.clipboard.writeText('8988777578');
       } else {
         const textarea = document.createElement('textarea');
-        textarea.value = '6112872208';
+        textarea.value = '8988777578';
         textarea.style.position = 'fixed';
         textarea.style.opacity = '0';
         document.body.appendChild(textarea);
@@ -645,13 +645,12 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
                   <div className="flex flex-col">
                     <span className="text-[10px] text-white/50 uppercase">Bank Name</span>
                     <span className="text-sm font-bold text-emerald-400 flex items-center gap-1.5">
-                      <span>OPay</span>
-                      <span className="text-[10px] text-white/50 font-normal">(OPay Digital Services)</span>
+                      <span>PALMPAY</span>
                     </span>
                     <span className="text-[10px] text-white/50 uppercase mt-1.5">Account Number</span>
-                    <span className="text-xl font-mono font-black text-amber-300 tracking-wider">611 287 2208</span>
+                    <span className="text-xl font-mono font-black text-amber-300 tracking-wider">898-8777-578</span>
                     <span className="text-[10px] text-white/50 uppercase mt-1">Account Name</span>
-                    <span className="text-sm font-bold text-white tracking-wide">CHUKA VICTOR OKOYE</span>
+                    <span className="text-sm font-bold text-white tracking-wide">CHIPNG PREMIER PLATFORM</span>
                   </div>
 
                   <button
@@ -665,7 +664,7 @@ export const CheckoutOnboardingModal: React.FC<CheckoutOnboardingModalProps> = (
                 </div>
 
                 <p className="text-[11px] text-white/60">
-                  After transferring <strong>₦{totalAmountNgn.toLocaleString()}</strong> to <strong>CHUKA VICTOR OKOYE (OPay: 611 287 2208)</strong>, click the button below to send your transfer receipt directly to our WhatsApp Concierge for instant dispatch queueing:
+                  After transferring <strong>₦{totalAmountNgn.toLocaleString()}</strong> to <strong>CHIPNG PREMIER PLATFORM (PALMPAY: 898-8777-578)</strong>, click the button below to send your transfer receipt directly to our WhatsApp Concierge for instant dispatch queueing:
                 </p>
 
                 <button

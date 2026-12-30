@@ -522,7 +522,7 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
             },
             {
               q: 'Can we pay via Corporate Bank Transfer against an official Pro-Forma Invoice?',
-              a: 'Yes, absolutely! Click "Request Corporate Pro-Forma" above. Our automated invoice generator provides a formal VAT-compliant invoice with our corporate bank details (Moniepoint MFB / Sterling Bank) so your finance team can execute a direct bank wire.'
+              a: 'Yes, absolutely! Click "Request Corporate Pro-Forma" above. Our automated invoice generator provides a formal VAT-compliant invoice with our corporate bank details (PALMPAY) so your finance team can execute a direct bank wire.'
             },
             {
               q: 'What happens when an employee leaves or changes their role?',
@@ -897,9 +897,9 @@ export const CorporateBundleSection: React.FC<CorporateBundleSectionProps> = ({
                   </div>
                   <div className="p-3 rounded-xl bg-white dark:bg-black/40 border border-neutral-200/60 dark:border-white/5 space-y-1 mt-3">
                     <span className="text-neutral-400 block font-sans text-[11px] font-bold uppercase">Bank Transfer Details:</span>
-                    <div className="text-neutral-900 dark:text-white font-bold">Bank: Moniepoint MFB</div>
-                    <div className="text-neutral-900 dark:text-white font-bold">Account: 8254429406</div>
-                    <div className="text-neutral-900 dark:text-white font-bold">Account Name: CHIP NG TECHNOLOGIES</div>
+                    <div className="text-neutral-900 dark:text-white font-bold">Bank: PALMPAY</div>
+                    <div className="text-neutral-900 dark:text-white font-bold">Account: 898-8777-578</div>
+                    <div className="text-neutral-900 dark:text-white font-bold">Account Name: CHIPNG PREMIER PLATFORM</div>
                   </div>
                 </div>
 

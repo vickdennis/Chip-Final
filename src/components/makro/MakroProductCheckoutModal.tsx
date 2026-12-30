@@ -411,7 +411,7 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
       `Hello CHIP NG Concierge, I just initiated a Direct Bank Transfer order on the homepage:\n\n` +
       `*Product:* ${resolvedProductLabel}\n` +
       `*Amount to Pay:* ₦${totalPrice.toLocaleString()} (${formattedTotalPay})\n` +
-      `*Destination Bank:* CHUKA VICTOR OKOYE (OPay: 611 287 2208)\n` +
+      `*Destination Bank:* CHIPNG PREMIER PLATFORM (PALMPAY: 898-8777-578)\n` +
       `*Name on Card:* ${engravedName || customerName}\n` +
       `*Role/Company:* ${engravedTitle || 'N/A'}\n` +
       `*Recipient Name:* ${customerName}\n` +
@@ -988,24 +988,23 @@ export const MakroProductCheckoutModal: React.FC<MakroProductCheckoutModalProps>
                       <div className="flex items-center justify-between pb-2 border-b border-neutral-200 dark:border-white/10">
                         <span className="text-neutral-500 font-mono">Bank Name</span>
                         <span className="font-bold text-neutral-950 dark:text-white flex items-center gap-1.5">
-                          <span>OPay</span>
-                          <span className="text-[10px] text-neutral-400 font-normal">(OPay Digital Services)</span>
+                          <span>PALMPAY</span>
                         </span>
                       </div>
                       <div className="flex items-center justify-between pb-2 border-b border-neutral-200 dark:border-white/10">
                         <span className="text-neutral-500 font-mono">Account Name</span>
-                        <span className="font-bold text-neutral-950 dark:text-white tracking-wide">CHUKA VICTOR OKOYE</span>
+                        <span className="font-bold text-neutral-950 dark:text-white tracking-wide">CHIPNG PREMIER PLATFORM</span>
                       </div>
                       <div className="flex items-center justify-between">
                         <div>
                           <div className="text-neutral-500 font-mono text-[11px]">Account Number</div>
                           <div className="text-base sm:text-lg font-extrabold text-neutral-950 dark:text-white font-mono tracking-wider">
-                            611 287 2208
+                            898-8777-578
                           </div>
                         </div>
                         <button
                           type="button"
-                          onClick={() => handleCopyAccount('6112872208')}
+                          onClick={() => handleCopyAccount('8988777578')}
                           className="px-3 py-1.5 rounded-lg bg-white dark:bg-neutral-800 border border-neutral-300 dark:border-neutral-700 text-xs font-semibold flex items-center gap-1.5 text-neutral-800 dark:text-neutral-200 hover:bg-neutral-50 cursor-pointer shadow-2xs"
                         >
                           <Copy className="w-3.5 h-3.5" />
