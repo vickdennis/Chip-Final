@@ -1,0 +1,7 @@
+<resources>
+    <color name="chipng_bg">#0A0B0E</color>
+    <color name="chipng_surface">#111318</color>
+    <color name="chipng_accent">#16A34A</color>
+    <color name="chipng_white">#FFFFFF</color>
+    <color name="ic_launcher_background">#000000</color>
+</resources>

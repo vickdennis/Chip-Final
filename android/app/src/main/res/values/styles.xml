@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.ChipNg" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="android:windowBackground">@color/chipng_bg</item>
+        <item name="android:statusBarColor">@color/chipng_bg</item>
+        <item name="android:navigationBarColor">@color/chipng_bg</item>
+        <item name="colorPrimary">@color/chipng_accent</item>
+        <item name="colorSecondary">@color/chipng_accent</item>
+    </style>
+</resources>

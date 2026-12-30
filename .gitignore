@@ -11,3 +11,10 @@ coverage/
 api/**/*.js
 api/*.js
 .aistudio/
+android/.gradle/
+android/app/build/
+android/local.properties
+android/**/*.keystore
+android/**/*.jks
+dist-apk/
+
